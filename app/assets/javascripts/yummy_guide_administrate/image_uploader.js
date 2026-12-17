@@ -4,6 +4,7 @@
 // - 対象エリアへのドラッグ&ドロップでファイルを追加する
 // - 追加で選択・ドロップしても前の選択を残すため、選択済みのファイル一覧を DataTransfer で組み直して input に戻す
 // - 保存済みの画像(削除にチェックしたものを除く)と新しく選んだ画像の合計を data-max-uploads 以下に制限する
+// - input の accept に合わないファイルは受け付けない(ダイアログだけでなくドロップでも判定する)
 // - 選択したファイルをプレビューする
 //
 // フェーズ2(クロップ、1.5MB を超える画像の圧縮)は未実装。追加する場合は addFiles で
@@ -45,8 +46,21 @@
     return maxUploads(uploader) - activeSavedCount(uploader) - selectedFiles(uploader).files.length;
   }
 
-  function isAcceptedFile(file) {
-    return typeof file.type === "string" && file.type.indexOf("image/") === 0;
+  // accept の書式(MIME 型・"image/*" のようなワイルドカード・".png" のような拡張子)と照合する
+  function isAcceptedFile(uploader, file) {
+    var input = findInput(uploader);
+    var accept = (input && input.getAttribute("accept")) || "image/*";
+    var type = (file.type || "").toLowerCase();
+    var name = (file.name || "").toLowerCase();
+
+    return accept.split(",").some(function(token) {
+      var rule = token.trim().toLowerCase();
+      if (!rule) return false;
+      if (rule.charAt(0) === ".") return name.length > rule.length && name.slice(-rule.length) === rule;
+      if (rule.slice(-2) === "/*") return type.indexOf(rule.slice(0, -1)) === 0;
+
+      return type === rule;
+    });
   }
 
   function setMessage(uploader, message) {
@@ -93,8 +107,8 @@
     var message = "";
 
     Array.prototype.forEach.call(files, function(file) {
-      if (!isAcceptedFile(file)) {
-        message = "画像ファイルを選択してください";
+      if (!isAcceptedFile(uploader, file)) {
+        message = "選択できない形式のファイルです";
         return;
       }
 
@@ -150,8 +164,9 @@
     }
 
     if (target.matches("[data-role='image-uploader-purge']")) {
-      // 削除のチェックを外すと上限を超える場合は、チェックを戻す
-      if (!target.checked && remainingSlots(uploader) < 0) {
+      // 新しく選んだ画像があり、削除のチェックを外すと上限を超える場合は、チェックを戻す。
+      // 新しく選んだ画像が無い場合は戻さない(保存済みの画像がすでに上限を超えているレコードで、チェックを外せなくなるため)
+      if (!target.checked && selectedFiles(uploader).files.length > 0 && remainingSlots(uploader) < 0) {
         target.checked = true;
         setMessage(uploader, "画像が最大" + maxUploads(uploader) + "枚を超えるため、削除を取り消せません");
         return;

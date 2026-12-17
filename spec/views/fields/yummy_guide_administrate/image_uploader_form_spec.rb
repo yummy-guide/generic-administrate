@@ -43,4 +43,21 @@ RSpec.describe "fields/yummy_guide_administrate/image_uploader/_form" do
     expect(fragment.css("[data-role='image-uploader-saved']").size).to eq(2)
     expect(checkboxes.map { |checkbox| checkbox["value"] }).to eq(%w[1 2])
   end
+
+  it "uses the attachment url when preview_url is not given" do
+    data = ImageUploaderRendering::SingleAttachment.new(7, "saved.png", "/files/saved.png")
+    fragment = render_fragment(data: data, preview_url: false)
+
+    expect(fragment.at_css("[data-role='image-uploader-saved'] img")["src"]).to eq("/files/saved.png")
+  end
+
+  it "renders a saved has_one attachment" do
+    data = ImageUploaderRendering::SingleAttachment.new(7, "saved.png", "/files/saved.png")
+    fragment = render_fragment(data: data)
+    checkbox = fragment.at_css("input[type='checkbox'][name='area[pictures_purge_ids][]']")
+
+    expect(fragment.css("[data-role='image-uploader-saved']").size).to eq(1)
+    expect(fragment.at_css("[data-role='image-uploader-saved'] img")["src"]).to eq(ImageUploaderRendering::PNG_DATA_URL)
+    expect(checkbox["value"]).to eq("7")
+  end
 end

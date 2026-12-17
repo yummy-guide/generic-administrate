@@ -120,7 +120,33 @@ test.describe("複数枚(上限3枚)", () => {
     await dropzone(page).drop({ files: [{ name: "a.txt", mimeType: "text/plain", buffer: Buffer.from("text") }] });
 
     expect(await inputFileNames(page)).toEqual([]);
-    await expect(message(page)).toHaveText("画像ファイルを選択してください");
+    await expect(message(page)).toHaveText("選択できない形式のファイルです");
+  });
+
+  test("Space キーで選択ダイアログが開く", async ({ page }) => {
+    await open(page, "image_uploader_multiple");
+
+    const chooser = page.waitForEvent("filechooser");
+    await dropzone(page).focus();
+    await page.keyboard.press(" ");
+    await (await chooser).setFiles([png("a.png")]);
+
+    expect(await inputFileNames(page)).toEqual(["a.png"]);
+  });
+
+  test("ドロップした画像も accept と照合する", async ({ page }) => {
+    await open(page, "image_uploader_png_only");
+
+    await dropzone(page).drop({
+      files: [
+        { name: "a.jpg", mimeType: "image/jpeg", buffer: PNG },
+        png("b.png"),
+        { name: "c.webp", mimeType: "image/webp", buffer: PNG }
+      ]
+    });
+
+    expect(await inputFileNames(page)).toEqual(["b.png", "c.webp"]);
+    await expect(message(page)).toHaveText("選択できない形式のファイルです");
   });
 
   test("送信すると、選んだ画像がすべて送られる", async ({ page }) => {
@@ -185,6 +211,19 @@ test.describe("複数枚(上限3枚)、保存済み1枚", () => {
     await expect.poll(() => parts).toBeDefined();
 
     expect(parts.filter((part) => part.name === "area[pictures_purge_ids][]")).toHaveLength(1);
+  });
+});
+
+test.describe("複数枚(上限3枚)、保存済み4枚", () => {
+  test("保存済みの画像が上限を超えている場合も、新しい画像を選ぶまでは削除のチェックを外せる", async ({ page }) => {
+    await open(page, "image_uploader_multiple_saved_over_limit");
+
+    const purge = page.getByLabel("削除").first();
+    await purge.check();
+    await purge.click();
+
+    await expect(purge).not.toBeChecked();
+    await expect(message(page)).toHaveText("");
   });
 });
 

@@ -6,6 +6,12 @@ module ImageUploaderRendering
   PNG_DATA_URL = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg=="
 
   Attachment = Struct.new(:id, :filename)
+  # has_one_attached の値に相当する。url を持つため、preview_url を渡さない場合はこの URL を使う
+  SingleAttachment = Struct.new(:id, :filename, :url) do
+    def attached?
+      true
+    end
+  end
 
   class Resource
     extend ActiveModel::Naming
@@ -22,21 +28,24 @@ module ImageUploaderRendering
 
   module_function
 
-  def render_form(options: {}, saved_count: 0)
+  # data を渡した場合は saved_count を使わない。preview_url: false の場合は field の既定の URL 解決を使う
+  def render_form(options: {}, saved_count: 0, data: nil, preview_url: true)
     view = ActionView::Base.with_empty_template_cache.new(
       ActionView::LookupContext.new([File.expand_path("../../app/views", __dir__)]),
       {},
       nil
     )
     resource = Resource.new
-    attachments = Array.new(saved_count) { |index| Attachment.new(index + 1, "saved-#{index + 1}.png") }
-    data = Struct.new(:attachments).new(attachments)
+    if data.nil?
+      attachments = Array.new(saved_count) { |index| Attachment.new(index + 1, "saved-#{index + 1}.png") }
+      data = Struct.new(:attachments).new(attachments)
+    end
+    options = { preview_url: ->(_attachment) { PNG_DATA_URL } }.merge(options) if preview_url
     field = YummyGuide::Administrate::Fields::ImageUploaderField.new(
       :pictures,
       data,
       :form,
       resource: resource,
-      preview_url: ->(_attachment) { PNG_DATA_URL },
       **options
     )
     form_builder = ActionView::Helpers::FormBuilder.new(:area, resource, view, {})

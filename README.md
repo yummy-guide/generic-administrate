@@ -619,7 +619,7 @@ PaperTrail の `whodunnit` から操作ユーザーを解決して表示しま�
 - 枠に画像をドラッグ&ドロップできます
 - 続けて選択・ドロップした画像は、前に選んだ画像に追加されます
 - 選んだ画像はプレビューを表示します
-- 画像(`image/*`)以外のファイルは受け付けません
+- input の `accept`(既定は `image/*`)に合わないファイルは、選択ダイアログ・ドラッグ&ドロップのどちらでも受け付けません
 
 option は次のとおりです。proc を渡した場合は、`Area::PictureField` と同じく引数の数に応じて
 `resource` 等を渡して呼び出します。
@@ -635,11 +635,51 @@ option は次のとおりです。proc を渡した場合は、`Area::PictureFie
 数え方は「保存済みの画像(削除にチェックしたものを除く) + 新しく選んだ画像 ≤ 上限」です。
 
 - 上限を超えた画像は受け付けず、メッセージを表示します
-- 削除のチェックを外すと上限を超える場合は、チェックを戻してメッセージを表示します
+- 新しく画像を選んだ後に削除のチェックを外すと上限を超える場合は、チェックを戻してメッセージを表示します。
+  新しく画像を選んでいない場合は戻しません(保存済みの画像がすでに上限を超えているレコードで、チェックを外せなくなるため)
 - 1 枚の場合も同じ数え方のため、保存済みの画像があるときは、削除にチェックしてから新しい画像を選びます
 
+#### コントローラでの保存と削除
+
 画像の保存と、削除にチェックした画像(`<attribute>_purge_ids`)の削除は、この field では
-行いません。各サービスのコントローラで処理してください。
+行いません。各サービスのコントローラで、次のように処理してください。
+
+1. `resource_params` で、複数枚なら `<attribute>: []`、1 枚なら `<attribute>` と、`<attribute>_purge_ids: []` を受け取ります
+2. モデルに代入する値からは、この 2 つを除きます
+3. `<attribute>_purge_ids` の ID の画像を削除します
+4. 新しい画像は `attach` で追加します。複数枚の欄に代入すると、保存済みの画像が新しい画像に置き換わるためです
+
+```ruby
+def update
+  resource = requested_resource
+  authorize_resource(resource)
+  uploads = Array(params.dig(:area, :picture)).reject(&:blank?)
+  purge_ids = Array(params.dig(:area, :picture_purge_ids)).reject(&:blank?)
+  success = false
+
+  ActiveRecord::Base.transaction do
+    resource.assign_attributes(resource_params.except(:picture, :picture_purge_ids))
+    resource.picture.attachments.where(id: purge_ids).find_each(&:purge) if purge_ids.present?
+    resource.picture.attach(uploads) if uploads.present?
+    success = resource.save
+    raise ActiveRecord::Rollback unless success
+  end
+
+  # success に応じて redirect / render する
+end
+
+def resource_params
+  super.merge(params.require(:area).permit(picture: [], picture_purge_ids: []))
+end
+```
+
+yummy-guide/last-minute-japan の `app/controllers/admin/areas_controller.rb`(create・update・
+`resource_params`・`picture_params`・`purge_picture_attachments`)が同じ処理です。
+
+コントローラを変えずに Administrate の既定の保存処理のまま使った場合は、次のようになります。
+
+- 複数枚: 画像の配列を受け取らないため、新しい画像は保存されません
+- 1 枚: 新しい画像を選ぶと置き換わりますが、削除のチェックは反映されません
 
 #### 各サービスの既存の画像処理との関係
 

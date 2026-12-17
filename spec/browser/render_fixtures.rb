@@ -19,6 +19,8 @@ FileUtils.mkdir_p(output_dir)
 fixtures = {
   "image_uploader_multiple" => { options: { multiple: true, max_uploads: 3 } },
   "image_uploader_multiple_saved" => { options: { multiple: true, max_uploads: 3 }, saved_count: 1 },
+  "image_uploader_multiple_saved_over_limit" => { options: { multiple: true, max_uploads: 3 }, saved_count: 4 },
+  "image_uploader_png_only" => { options: { multiple: true, max_uploads: 3, accept: "image/png, .webp" } },
   "image_uploader_single" => { options: {} },
   "image_uploader_single_saved" => { options: {}, saved_count: 1 }
 }
