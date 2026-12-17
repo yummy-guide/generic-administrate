@@ -1,0 +1,191 @@
+// 画像アップロード用の共通フィールド(ImageUploaderField)の動作。
+//
+// - 対象エリアのクリック・Enter・Space でファイル選択ダイアログを開く
+// - 対象エリアへのドラッグ&ドロップでファイルを追加する
+// - 追加で選択・ドロップしても前の選択を残すため、選択済みのファイル一覧を DataTransfer で組み直して input に戻す
+// - 保存済みの画像(削除にチェックしたものを除く)と新しく選んだ画像の合計を data-max-uploads 以下に制限する
+// - 選択したファイルをプレビューする
+//
+// フェーズ2(クロップ、1.5MB を超える画像の圧縮)は未実装。追加する場合は addFiles で
+// 受け付けた File を差し替える。各サービスの既存の圧縮処理(picture_previews.js)は
+// data-picture-input が付いた input だけを対象にしており、このフィールドの input には
+// data-picture-input を付けていないため、置き換えた画面ではフェーズ2の実装まで圧縮されない。
+(function() {
+  var UPLOADER_SELECTOR = "[data-behavior='image-uploader']";
+
+  function findUploader(element) {
+    return element && element.closest ? element.closest(UPLOADER_SELECTOR) : null;
+  }
+
+  function findInput(uploader) {
+    return uploader.querySelector("[data-role='image-uploader-input']");
+  }
+
+  function selectedFiles(uploader) {
+    if (!uploader.imageUploaderFiles) {
+      uploader.imageUploaderFiles = new DataTransfer();
+    }
+
+    return uploader.imageUploaderFiles;
+  }
+
+  function maxUploads(uploader) {
+    var value = parseInt(uploader.getAttribute("data-max-uploads"), 10);
+    return isNaN(value) || value < 1 ? 1 : value;
+  }
+
+  function activeSavedCount(uploader) {
+    var saved = uploader.querySelectorAll("[data-role='image-uploader-saved']");
+    var purged = uploader.querySelectorAll("[data-role='image-uploader-purge']:checked");
+
+    return saved.length - purged.length;
+  }
+
+  function remainingSlots(uploader) {
+    return maxUploads(uploader) - activeSavedCount(uploader) - selectedFiles(uploader).files.length;
+  }
+
+  function isAcceptedFile(file) {
+    return typeof file.type === "string" && file.type.indexOf("image/") === 0;
+  }
+
+  function setMessage(uploader, message) {
+    var element = uploader.querySelector("[data-role='image-uploader-message']");
+    if (!element) return;
+
+    element.textContent = message || "";
+    uploader.classList.toggle("is-error", Boolean(message));
+  }
+
+  function renderPreviews(uploader) {
+    var container = uploader.querySelector("[data-role='image-uploader-previews']");
+    if (!container) return;
+
+    Array.prototype.forEach.call(container.querySelectorAll("img"), function(image) {
+      URL.revokeObjectURL(image.src);
+    });
+    container.innerHTML = "";
+
+    Array.prototype.forEach.call(selectedFiles(uploader).files, function(file) {
+      var item = document.createElement("div");
+      item.className = "yummy-guide-administrate-image-uploader__item";
+      item.setAttribute("data-role", "image-uploader-preview");
+
+      var image = document.createElement("img");
+      image.className = "yummy-guide-administrate-image-uploader__image";
+      image.alt = file.name;
+      image.src = URL.createObjectURL(file);
+
+      item.appendChild(image);
+      container.appendChild(item);
+    });
+  }
+
+  function syncInput(uploader) {
+    var input = findInput(uploader);
+    if (input) input.files = selectedFiles(uploader).files;
+
+    renderPreviews(uploader);
+  }
+
+  function addFiles(uploader, files) {
+    var store = selectedFiles(uploader);
+    var message = "";
+
+    Array.prototype.forEach.call(files, function(file) {
+      if (!isAcceptedFile(file)) {
+        message = "画像ファイルを選択してください";
+        return;
+      }
+
+      if (remainingSlots(uploader) <= 0) {
+        message = "画像は最大" + maxUploads(uploader) + "枚までです";
+        return;
+      }
+
+      store.items.add(file);
+    });
+
+    setMessage(uploader, message);
+    syncInput(uploader);
+  }
+
+  function openFileDialog(uploader) {
+    var input = findInput(uploader);
+    if (input) input.click();
+  }
+
+  document.addEventListener("click", function(event) {
+    var dropzone = event.target.closest("[data-role='image-uploader-dropzone']");
+    if (!dropzone) return;
+    // input.click() で発生した click が dropzone に伝わった場合は、再度開かない
+    if (event.target.matches("[data-role='image-uploader-input']")) return;
+
+    var uploader = findUploader(dropzone);
+    if (uploader) openFileDialog(uploader);
+  });
+
+  document.addEventListener("keydown", function(event) {
+    if (event.key !== "Enter" && event.key !== " ") return;
+
+    var dropzone = event.target.closest("[data-role='image-uploader-dropzone']");
+    if (!dropzone || event.target !== dropzone) return;
+
+    event.preventDefault();
+    var uploader = findUploader(dropzone);
+    if (uploader) openFileDialog(uploader);
+  });
+
+  document.addEventListener("change", function(event) {
+    var target = event.target;
+    var uploader = findUploader(target);
+    if (!uploader) return;
+
+    if (target.matches("[data-role='image-uploader-input']")) {
+      // ダイアログで選んだファイルで input の中身が置き換わるため、選択済みのファイルに追加し直す
+      var picked = Array.prototype.slice.call(target.files);
+      syncInput(uploader);
+      addFiles(uploader, picked);
+      return;
+    }
+
+    if (target.matches("[data-role='image-uploader-purge']")) {
+      // 削除のチェックを外すと上限を超える場合は、チェックを戻す
+      if (!target.checked && remainingSlots(uploader) < 0) {
+        target.checked = true;
+        setMessage(uploader, "画像が最大" + maxUploads(uploader) + "枚を超えるため、削除を取り消せません");
+        return;
+      }
+
+      setMessage(uploader, "");
+    }
+  });
+
+  ["dragenter", "dragover"].forEach(function(name) {
+    document.addEventListener(name, function(event) {
+      var dropzone = event.target.closest && event.target.closest("[data-role='image-uploader-dropzone']");
+      if (!dropzone) return;
+
+      event.preventDefault();
+      dropzone.classList.add("is-dragover");
+    });
+  });
+
+  document.addEventListener("dragleave", function(event) {
+    var dropzone = event.target.closest && event.target.closest("[data-role='image-uploader-dropzone']");
+    if (!dropzone || dropzone.contains(event.relatedTarget)) return;
+
+    dropzone.classList.remove("is-dragover");
+  });
+
+  document.addEventListener("drop", function(event) {
+    var dropzone = event.target.closest && event.target.closest("[data-role='image-uploader-dropzone']");
+    if (!dropzone) return;
+
+    event.preventDefault();
+    dropzone.classList.remove("is-dragover");
+
+    var uploader = findUploader(dropzone);
+    if (uploader && event.dataTransfer) addFiles(uploader, event.dataTransfer.files);
+  });
+})();

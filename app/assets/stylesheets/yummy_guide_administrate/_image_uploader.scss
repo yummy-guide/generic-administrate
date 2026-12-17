@@ -1,0 +1,67 @@
+.yummy-guide-administrate-image-uploader {
+  display: grid;
+  gap: 12px;
+}
+
+.yummy-guide-administrate-image-uploader__saved,
+.yummy-guide-administrate-image-uploader__previews {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.yummy-guide-administrate-image-uploader__previews:empty {
+  display: none;
+}
+
+.yummy-guide-administrate-image-uploader__item {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  width: 180px;
+}
+
+.yummy-guide-administrate-image-uploader__image {
+  display: block;
+  max-width: 100%;
+  border-radius: 8px;
+}
+
+.yummy-guide-administrate-image-uploader__purge {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.yummy-guide-administrate-image-uploader__dropzone {
+  display: grid;
+  gap: 4px;
+  justify-items: center;
+  padding: 24px 16px;
+  border: 2px dashed #c4c9cc;
+  border-radius: 8px;
+  background: #fafbfb;
+  color: #55595c;
+  text-align: center;
+  cursor: pointer;
+
+  &:hover,
+  &:focus-visible,
+  &.is-dragover {
+    border-color: #1976d2;
+    background: #eef5fc;
+  }
+}
+
+.yummy-guide-administrate-image-uploader__limit {
+  font-size: 0.875em;
+}
+
+.yummy-guide-administrate-image-uploader__message {
+  margin: 0;
+  color: #c62828;
+
+  &:empty {
+    display: none;
+  }
+}

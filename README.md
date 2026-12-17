@@ -59,12 +59,14 @@ bundle install
   - `filter_form.js`
   - `sticky_left_columns.js`
   - `tooltips.js`
+  - `image_uploader.js`
   - `components.css`
 - 共通 field
   - `YummyGuide::Administrate::Fields::JsonPrettyField`
   - `YummyGuide::Administrate::Fields::VersionItemField`
   - `YummyGuide::Administrate::Fields::VersionWhodunnitField`
   - `YummyGuide::Administrate::Fields::Area::PictureField`
+  - `YummyGuide::Administrate::Fields::ImageUploaderField`
 
 ## 利用方法
 
@@ -486,11 +488,27 @@ block を使わない場合、tooltip 本文はテキストとして扱われ、
 //= require yummy_guide_administrate/filter_form
 //= require yummy_guide_administrate/sticky_left_columns
 //= require yummy_guide_administrate/tooltips
+//= require yummy_guide_administrate/image_uploader
 ```
 
 ```scss
  *= require yummy_guide_administrate/components
 ```
+
+`ImageUploaderField` を使う場合は、`image_uploader.js` をサービスごとに次のように読み込みます。
+style は `components.css` に含まれます。
+
+- WOWiTH(last-minute-japan): Sprockets の manifest(`app/assets/javascripts/admin.js`)に追記します。
+
+  ```js
+  //= require yummy_guide_administrate/image_uploader
+  ```
+
+- WOW TOKYO(wow_tokyo): 管理画面の layout で JavaScript を読み込む partial(`_javascript.html.erb`)に追記します。
+
+  ```erb
+  <%= javascript_include_tag "yummy_guide_administrate/image_uploader", defer: true, nonce: true %>
+  ```
 
 ### 固定更新ボタン
 
@@ -554,7 +572,9 @@ ATTRIBUTE_TYPES = {
     namespace: :admin,
     user_class: "User"
   ),
-  pictures: YummyGuide::Administrate::Fields::Area::PictureField
+  pictures: YummyGuide::Administrate::Fields::Area::PictureField,
+  images: YummyGuide::Administrate::Fields::ImageUploaderField.with_options(multiple: true, max_uploads: 5),
+  thumbnail: YummyGuide::Administrate::Fields::ImageUploaderField
 }.freeze
 ```
 
@@ -590,6 +610,58 @@ PaperTrail の `whodunnit` から操作ユーザーを解決して表示しま�
 - `attachment_url`
 - `preview_url`
 
+### ImageUploaderField
+
+画像をアップロードする field です。`Area::PictureField` と同じく、Active Storage の添付
+オブジェクト、または `attachments` を返すオブジェクトを前提としています。
+
+- 枠をクリックするか、枠にフォーカスして Enter・Space を押すと、ファイル選択ダイアログを開きます
+- 枠に画像をドラッグ&ドロップできます
+- 続けて選択・ドロップした画像は、前に選んだ画像に追加されます
+- 選んだ画像はプレビューを表示します
+- 画像(`image/*`)以外のファイルは受け付けません
+
+option は次のとおりです。proc を渡した場合は、`Area::PictureField` と同じく引数の数に応じて
+`resource` 等を渡して呼び出します。
+
+- `multiple`: `true` で複数枚にします。既定は 1 枚です
+- `max_uploads`: 複数枚の場合の上限枚数です。既定は 5 です。`multiple` が `true` でない場合は 1 に固定されます
+- `accept`: input の `accept` 属性です。既定は `image/*` です
+- `input_name`: file input の name です。既定は複数枚なら `<param_key>[<attribute>][]`、1 枚なら `<param_key>[<attribute>]` です
+- `purge_input_name`: 削除チェックの name です。既定は `<param_key>[<attribute>_purge_ids][]` です
+- `attachment_url` / `preview_url`: 保存済みの画像の URL です
+
+上限枚数は、描画された要素の `data-max-uploads` 属性を JavaScript が読んで判定します。
+数え方は「保存済みの画像(削除にチェックしたものを除く) + 新しく選んだ画像 ≤ 上限」です。
+
+- 上限を超えた画像は受け付けず、メッセージを表示します
+- 削除のチェックを外すと上限を超える場合は、チェックを戻してメッセージを表示します
+- 1 枚の場合も同じ数え方のため、保存済みの画像があるときは、削除にチェックしてから新しい画像を選びます
+
+画像の保存と、削除にチェックした画像(`<attribute>_purge_ids`)の削除は、この field では
+行いません。各サービスのコントローラで処理してください。
+
+#### 各サービスの既存の画像処理との関係
+
+file input に `data-picture-input` 属性は付けていません。各サービスの既存の画像処理
+(`picture_previews.js`)は `data-picture-input` が付いた input を対象にしており、処理・動作が
+重ならないようにするためと、圧縮は issue #35 の受け入れ条件に含まれないためです。
+そのため、既存の画像欄をこの field に置き換えた画面では、既存の処理による画像の圧縮は行われません。
+クロップと 1.5MB を超える画像の圧縮は、フェーズ2で対応します。
+
+#### ブラウザで動かすテスト
+
+ドラッグ&ドロップ・選択ダイアログ・プレビュー・上限の動作は、実際の form partial を描画した
+HTML を Playwright で開いて確認します。OS のファイル選択ダイアログの表示と、デスクトップからの
+実際のドラッグは対象外です。
+
+```sh
+bundle exec rake browser:fixtures   # tmp/browser_fixtures に HTML を出力する
+npm ci
+npx playwright install chromium
+npm run test:browser
+```
+
 ## 参照
 
 - Administrate 公式リポジトリ
@@ -618,3 +690,4 @@ git tag を作成し、gem を build して `rubygems.org` へ push します。
 - asset は precompile 対象に追加されますが、ホストアプリ側での読み込み設定は別途必要です
 - `VersionWhodunnitField` は対象ユーザー class や表示ラベルをアプリ事情に合わせて調整してください
 - `Area::PictureField` の URL 解決は、必要なら option で明示的に上書きしてください
+- `ImageUploaderField` の画像の保存・削除は、各サービスのコントローラで処理してください
