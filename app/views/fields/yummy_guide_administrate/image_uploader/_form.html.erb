@@ -1,0 +1,52 @@
+<div class="field-unit__label">
+  <%= f.label field.attribute, for: field.input_id %>
+</div>
+<div class="field-unit__field">
+  <% attachments = field.attachments %>
+
+  <%# data-picture-input は付けない。各サービスの既存の圧縮処理(picture_previews.js)と処理・動作が重ならないようにするためと、圧縮は issue #35 の受け入れ条件に含まれず、フェーズ2(クロップ・圧縮)で対応するため %>
+  <div class="yummy-guide-administrate-image-uploader"
+       data-behavior="image-uploader"
+       data-max-uploads="<%= field.max_uploads %>"
+       data-multiple="<%= field.multiple? %>">
+    <% if attachments.any? %>
+      <div class="yummy-guide-administrate-image-uploader__saved">
+        <% attachments.each do |attachment| %>
+          <% preview_url = field.preview_url(attachment, view_context: self) %>
+          <div class="yummy-guide-administrate-image-uploader__item" data-role="image-uploader-saved">
+            <% if preview_url.present? %>
+              <%= image_tag preview_url, class: "yummy-guide-administrate-image-uploader__image", alt: field.attachment_label(attachment) %>
+            <% else %>
+              <div class="yummy-guide-administrate-image-uploader__placeholder"><%= field.attachment_label(attachment) %></div>
+            <% end %>
+
+            <% if (attachment_id = field.attachment_identifier(attachment)).present? %>
+              <label class="yummy-guide-administrate-image-uploader__purge">
+                <input type="checkbox" name="<%= field.purge_input_name %>" value="<%= attachment_id %>" data-role="image-uploader-purge">
+                削除
+              </label>
+            <% end %>
+          </div>
+        <% end %>
+      </div>
+    <% end %>
+
+    <div class="yummy-guide-administrate-image-uploader__dropzone"
+         data-role="image-uploader-dropzone"
+         role="button"
+         tabindex="0">
+      <span>クリックまたはドラッグ&amp;ドロップで画像を選択</span>
+      <span class="yummy-guide-administrate-image-uploader__limit">(最大<%= field.max_uploads %>枚)</span>
+      <input type="file"
+             name="<%= field.input_name %>"
+             id="<%= field.input_id %>"
+             accept="<%= field.accept %>"
+             <%= "multiple" if field.multiple? %>
+             hidden
+             data-role="image-uploader-input">
+    </div>
+
+    <p class="yummy-guide-administrate-image-uploader__message" data-role="image-uploader-message" aria-live="polite"></p>
+    <div class="yummy-guide-administrate-image-uploader__previews" data-role="image-uploader-previews"></div>
+  </div>
+</div>

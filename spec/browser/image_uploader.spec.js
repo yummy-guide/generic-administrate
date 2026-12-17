@@ -1,0 +1,252 @@
+// ImageUploaderField のドラッグ&ドロップ・選択ダイアログ・プレビュー・上限を、実際の form partial を描画した HTML で確認する。
+// HTML は `bundle exec rake browser:fixtures` で tmp/browser_fixtures に出力する。
+// OS のファイル選択ダイアログの表示と、デスクトップからの実際のドラッグは対象外。
+const fs = require("fs");
+const path = require("path");
+const { test, expect } = require("@playwright/test");
+
+const ROOT = path.resolve(__dirname, "../..");
+const FIXTURE_DIR = path.join(ROOT, "tmp/browser_fixtures");
+const SCRIPT_PATH = path.join(ROOT, "app/assets/javascripts/yummy_guide_administrate/image_uploader.js");
+const PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==",
+  "base64"
+);
+
+function png(name) {
+  return { name: name, mimeType: "image/png", buffer: PNG };
+}
+
+const dropzone = (page) => page.locator("[data-role='image-uploader-dropzone']");
+const input = (page) => page.locator("[data-role='image-uploader-input']");
+const message = (page) => page.locator("[data-role='image-uploader-message']");
+const previews = (page) => page.locator("[data-role='image-uploader-preview'] img");
+
+async function open(page, fixture) {
+  const file = path.join(FIXTURE_DIR, fixture + ".html");
+  if (!fs.existsSync(file)) {
+    throw new Error(file + " がありません。先に `bundle exec rake browser:fixtures` を実行してください");
+  }
+
+  await page.route("http://fixture.test/" + fixture, (route) =>
+    route.fulfill({ contentType: "text/html; charset=utf-8", body: fs.readFileSync(file) })
+  );
+  await page.goto("/" + fixture);
+  await page.addScriptTag({ path: SCRIPT_PATH });
+}
+
+async function chooseFiles(page, files) {
+  const chooser = page.waitForEvent("filechooser");
+  await dropzone(page).click();
+  await (await chooser).setFiles(files);
+}
+
+async function inputFileNames(page) {
+  return input(page).evaluate((element) => Array.from(element.files).map((file) => file.name));
+}
+
+async function expectPreviewsLoaded(page, count) {
+  await expect(previews(page)).toHaveCount(count);
+  for (const image of await previews(page).all()) {
+    await expect.poll(() => image.evaluate((element) => element.complete && element.naturalWidth)).toBeGreaterThan(0);
+  }
+}
+
+// multipart の各パートの name と filename を取り出す
+function multipartParts(request) {
+  const boundary = request.headers()["content-type"].match(/boundary=(.+)$/)[1];
+  return request
+    .postDataBuffer()
+    .toString("latin1")
+    .split("--" + boundary)
+    .map((part) => part.match(/name="([^"]*)"(?:; filename="([^"]*)")?/))
+    .filter(Boolean)
+    .map((match) => ({ name: match[1], filename: match[2] }));
+}
+
+test.describe("複数枚(上限3枚)", () => {
+  test("ドロップした画像がプレビューされ、input に入る", async ({ page }) => {
+    await open(page, "image_uploader_multiple");
+
+    await dropzone(page).drop({ files: [png("a.png"), png("b.png")] });
+
+    await expectPreviewsLoaded(page, 2);
+    expect(await inputFileNames(page)).toEqual(["a.png", "b.png"]);
+  });
+
+  test("ドラッグ中は is-dragover が付き、離れると外れる", async ({ page }) => {
+    await open(page, "image_uploader_multiple");
+
+    await dropzone(page).dispatchEvent("dragover");
+    await expect(dropzone(page)).toHaveClass(/is-dragover/);
+    await dropzone(page).dispatchEvent("dragleave");
+    await expect(dropzone(page)).not.toHaveClass(/is-dragover/);
+  });
+
+  test("クリックで選択ダイアログが開き、2回目の選択は1回目に追加される", async ({ page }) => {
+    await open(page, "image_uploader_multiple");
+
+    await chooseFiles(page, [png("a.png")]);
+    await chooseFiles(page, [png("b.png")]);
+    await dropzone(page).drop({ files: [png("c.png")] });
+
+    await expectPreviewsLoaded(page, 3);
+    expect(await inputFileNames(page)).toEqual(["a.png", "b.png", "c.png"]);
+  });
+
+  test("Enter キーで選択ダイアログが開く", async ({ page }) => {
+    await open(page, "image_uploader_multiple");
+
+    const chooser = page.waitForEvent("filechooser");
+    await dropzone(page).focus();
+    await page.keyboard.press("Enter");
+    await (await chooser).setFiles([png("a.png")]);
+
+    expect(await inputFileNames(page)).toEqual(["a.png"]);
+  });
+
+  test("上限を超えた画像は受け付けず、メッセージを表示する", async ({ page }) => {
+    await open(page, "image_uploader_multiple");
+
+    await dropzone(page).drop({ files: [png("a.png"), png("b.png"), png("c.png"), png("d.png")] });
+
+    expect(await inputFileNames(page)).toEqual(["a.png", "b.png", "c.png"]);
+    await expect(message(page)).toHaveText("画像は最大3枚までです");
+  });
+
+  test("画像以外のファイルは受け付けない", async ({ page }) => {
+    await open(page, "image_uploader_multiple");
+
+    await dropzone(page).drop({ files: [{ name: "a.txt", mimeType: "text/plain", buffer: Buffer.from("text") }] });
+
+    expect(await inputFileNames(page)).toEqual([]);
+    await expect(message(page)).toHaveText("選択できない形式のファイルです");
+  });
+
+  test("Space キーで選択ダイアログが開く", async ({ page }) => {
+    await open(page, "image_uploader_multiple");
+
+    const chooser = page.waitForEvent("filechooser");
+    await dropzone(page).focus();
+    await page.keyboard.press(" ");
+    await (await chooser).setFiles([png("a.png")]);
+
+    expect(await inputFileNames(page)).toEqual(["a.png"]);
+  });
+
+  test("ドロップした画像も accept と照合する", async ({ page }) => {
+    await open(page, "image_uploader_png_only");
+
+    await dropzone(page).drop({
+      files: [
+        { name: "a.jpg", mimeType: "image/jpeg", buffer: PNG },
+        png("b.png"),
+        { name: "c.webp", mimeType: "image/webp", buffer: PNG }
+      ]
+    });
+
+    expect(await inputFileNames(page)).toEqual(["b.png", "c.webp"]);
+    await expect(message(page)).toHaveText("選択できない形式のファイルです");
+  });
+
+  test("送信すると、選んだ画像がすべて送られる", async ({ page }) => {
+    await open(page, "image_uploader_multiple");
+    await dropzone(page).drop({ files: [png("a.png")] });
+    await chooseFiles(page, [png("b.png")]);
+
+    let parts;
+    await page.route("http://fixture.test/submit", (route) => {
+      parts = multipartParts(route.request());
+      route.fulfill({ body: "ok" });
+    });
+    await page.getByRole("button", { name: "Submit" }).click();
+    await expect.poll(() => parts).toBeDefined();
+
+    const files = parts.filter((part) => part.name === "area[pictures][]" && part.filename);
+    expect(files.map((part) => part.filename)).toEqual(["a.png", "b.png"]);
+  });
+});
+
+test.describe("複数枚(上限3枚)、保存済み1枚", () => {
+  test("保存済みの画像も上限に数える", async ({ page }) => {
+    await open(page, "image_uploader_multiple_saved");
+
+    await dropzone(page).drop({ files: [png("a.png"), png("b.png"), png("c.png")] });
+
+    expect(await inputFileNames(page)).toEqual(["a.png", "b.png"]);
+    await expect(message(page)).toHaveText("画像は最大3枚までです");
+  });
+
+  test("削除にチェックすると、1枚分追加できる", async ({ page }) => {
+    await open(page, "image_uploader_multiple_saved");
+
+    await page.getByLabel("削除").check();
+    await dropzone(page).drop({ files: [png("a.png"), png("b.png"), png("c.png")] });
+
+    expect(await inputFileNames(page)).toEqual(["a.png", "b.png", "c.png"]);
+  });
+
+  test("削除のチェックを外すと上限を超える場合は、チェックを戻す", async ({ page }) => {
+    await open(page, "image_uploader_multiple_saved");
+
+    const purge = page.getByLabel("削除");
+    await purge.check();
+    await dropzone(page).drop({ files: [png("a.png"), png("b.png"), png("c.png")] });
+    await purge.click();
+
+    await expect(purge).toBeChecked();
+    await expect(message(page)).toHaveText("画像が最大3枚を超えるため、削除を取り消せません");
+  });
+
+  test("送信すると、削除にチェックした画像の ID が送られる", async ({ page }) => {
+    await open(page, "image_uploader_multiple_saved");
+    await page.getByLabel("削除").check();
+
+    let parts;
+    await page.route("http://fixture.test/submit", (route) => {
+      parts = multipartParts(route.request());
+      route.fulfill({ body: "ok" });
+    });
+    await page.getByRole("button", { name: "Submit" }).click();
+    await expect.poll(() => parts).toBeDefined();
+
+    expect(parts.filter((part) => part.name === "area[pictures_purge_ids][]")).toHaveLength(1);
+  });
+});
+
+test.describe("複数枚(上限3枚)、保存済み4枚", () => {
+  test("保存済みの画像が上限を超えている場合も、新しい画像を選ぶまでは削除のチェックを外せる", async ({ page }) => {
+    await open(page, "image_uploader_multiple_saved_over_limit");
+
+    const purge = page.getByLabel("削除").first();
+    await purge.check();
+    await purge.click();
+
+    await expect(purge).not.toBeChecked();
+    await expect(message(page)).toHaveText("");
+  });
+});
+
+test.describe("1枚", () => {
+  test("2枚目は受け付けない", async ({ page }) => {
+    await open(page, "image_uploader_single");
+
+    await dropzone(page).drop({ files: [png("a.png")] });
+    await chooseFiles(page, [png("b.png")]);
+
+    await expectPreviewsLoaded(page, 1);
+    expect(await inputFileNames(page)).toEqual(["a.png"]);
+    await expect(message(page)).toHaveText("画像は最大1枚までです");
+  });
+
+  test("保存済みの画像がある場合は、削除にチェックするまで選べない", async ({ page }) => {
+    await open(page, "image_uploader_single_saved");
+
+    await dropzone(page).drop({ files: [png("a.png")] });
+    expect(await inputFileNames(page)).toEqual([]);
+
+    await page.getByLabel("削除").check();
+    await dropzone(page).drop({ files: [png("b.png")] });
+    expect(await inputFileNames(page)).toEqual(["b.png"]);
+  });
+});
