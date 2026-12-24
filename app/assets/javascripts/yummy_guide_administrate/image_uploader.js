@@ -156,6 +156,18 @@
     if (input) input.click();
   }
 
+  // マウスで取り消すとプレビューが消えて欄が縮み、ダブルクリックの2回目が下の要素(送信ボタン等)に当たる。
+  // 取り消しの直後に続くダブルクリックの2回目以降は、どこに当たっても無視し、次の1回のクリックで解除する
+  function ignoreFollowingDoubleClick(event) {
+    if (event.detail > 1) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
+
+    document.removeEventListener("click", ignoreFollowingDoubleClick, true);
+  }
+
   document.addEventListener("click", function(event) {
     var remove = event.target.closest("[data-role='image-uploader-remove']");
     if (remove) {
@@ -164,7 +176,10 @@
 
       var removeUploader = findUploader(remove);
       // event.detail が 0 の click は、キーボード(Enter / Space)で押されたもの
-      if (removeUploader) removeFile(removeUploader, parseInt(remove.getAttribute("data-index"), 10), event.detail === 0);
+      if (!removeUploader) return;
+
+      removeFile(removeUploader, parseInt(remove.getAttribute("data-index"), 10), event.detail === 0);
+      if (event.detail === 1) document.addEventListener("click", ignoreFollowingDoubleClick, true);
       return;
     }
 

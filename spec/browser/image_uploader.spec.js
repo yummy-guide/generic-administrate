@@ -35,6 +35,21 @@ async function open(page, fixture) {
   await page.addScriptTag({ path: SCRIPT_PATH });
 }
 
+// 画像欄のすぐ下に、押された回数を数えるボタンを置く(フォームの送信ボタンの代わり)
+async function addButtonBelow(page) {
+  await page.evaluate(() => {
+    var button = document.createElement("button");
+    button.type = "button";
+    button.textContent = "下のボタン";
+    button.style.display = "block";
+    button.style.width = "100%";
+    button.style.height = "200px";
+    window.belowClicks = 0;
+    button.addEventListener("click", function() { window.belowClicks += 1; });
+    document.querySelector("[data-behavior='image-uploader']").after(button);
+  });
+}
+
 async function chooseFiles(page, files) {
   const chooser = page.waitForEvent("filechooser");
   await dropzone(page).click();
@@ -201,6 +216,50 @@ test.describe("複数枚(上限3枚)", () => {
     await page.keyboard.press("Enter");
     await expect(dropzone(page)).toBeFocused();
     expect(await inputFileNames(page)).toEqual([]);
+  });
+
+  test("最後の画像をキーボードで取り消すと、1つ前の取り消しボタンにフォーカスが移る", async ({ page }) => {
+    await open(page, "image_uploader_multiple");
+    await dropzone(page).drop({ files: [png("a.png"), png("b.png"), png("c.png")] });
+
+    await page.getByRole("button", { name: "c.png を取り消す" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("button", { name: "b.png を取り消す" })).toBeFocused();
+
+    await page.keyboard.press("Space");
+    await expect(page.getByRole("button", { name: "a.png を取り消す" })).toBeFocused();
+    expect(await inputFileNames(page)).toEqual(["a.png"]);
+  });
+
+  test("マウスで取り消したときは、次の取り消しボタンにフォーカスを移さない", async ({ page }) => {
+    await open(page, "image_uploader_multiple");
+    await dropzone(page).drop({ files: [png("a.png"), png("b.png")] });
+
+    await page.getByRole("button", { name: "a.png を取り消す" }).click();
+
+    await expect(page.getByRole("button", { name: "b.png を取り消す" })).not.toBeFocused();
+  });
+
+  test("1枚だけの取り消しをダブルクリックしても、下のボタンは押されない", async ({ page }) => {
+    await open(page, "image_uploader_multiple");
+    await addButtonBelow(page);
+    await dropzone(page).drop({ files: [png("a.png")] });
+
+    await page.getByRole("button", { name: "a.png を取り消す" }).dblclick();
+
+    await expectPreviewsLoaded(page, 0);
+    expect(await page.evaluate(() => window.belowClicks)).toBe(0);
+  });
+
+  test("取り消した後に、下のボタンをダブルクリックすると2回とも押される", async ({ page }) => {
+    await open(page, "image_uploader_multiple");
+    await addButtonBelow(page);
+    await dropzone(page).drop({ files: [png("a.png")] });
+
+    await page.getByRole("button", { name: "a.png を取り消す" }).click();
+    await page.getByRole("button", { name: "下のボタン" }).dblclick();
+
+    expect(await page.evaluate(() => window.belowClicks)).toBe(2);
   });
 
   test("Space キーで選択ダイアログが開く", async ({ page }) => {
