@@ -134,7 +134,7 @@
     syncInput(uploader);
   }
 
-  function removeFile(uploader, index) {
+  function removeFile(uploader, index, keepFocus) {
     var rest = new DataTransfer();
     Array.prototype.forEach.call(selectedFiles(uploader).files, function(file, i) {
       if (i !== index) rest.items.add(file);
@@ -143,6 +143,12 @@
     uploader.imageUploaderFiles = rest;
     setMessage(uploader, "");
     syncInput(uploader);
+
+    // プレビューを作り直すと押したボタンが無くなるため、キーボード操作では近くのボタンへフォーカスを移す
+    if (!keepFocus) return;
+    var buttons = uploader.querySelectorAll("[data-role='image-uploader-remove']");
+    var next = buttons[index] || buttons[index - 1] || uploader.querySelector("[data-role='image-uploader-dropzone']");
+    if (next) next.focus();
   }
 
   function openFileDialog(uploader) {
@@ -153,8 +159,12 @@
   document.addEventListener("click", function(event) {
     var remove = event.target.closest("[data-role='image-uploader-remove']");
     if (remove) {
+      // ダブルクリックの2回目は、作り直した後の別のボタンに当たることがあるため無視する
+      if (event.detail > 1) return;
+
       var removeUploader = findUploader(remove);
-      if (removeUploader) removeFile(removeUploader, parseInt(remove.getAttribute("data-index"), 10));
+      // event.detail が 0 の click は、キーボード(Enter / Space)で押されたもの
+      if (removeUploader) removeFile(removeUploader, parseInt(remove.getAttribute("data-index"), 10), event.detail === 0);
       return;
     }
 

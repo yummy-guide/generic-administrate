@@ -156,9 +156,10 @@ test.describe("複数枚(上限3枚)", () => {
     expect(await inputFileNames(page)).toEqual(["b.png", "c.png", "d.png"]);
   });
 
-  test("取り消しボタンを押しても、送信も選択ダイアログの表示もしない", async ({ page }) => {
+  test("取り消しボタンを押しても送信しない", async ({ page }) => {
     await open(page, "image_uploader_multiple");
     await dropzone(page).drop({ files: [png("a.png")] });
+    await expect(page.getByRole("button", { name: "a.png を取り消す" })).toHaveAttribute("type", "button");
 
     let submitted = false;
     let chooserOpened = false;
@@ -175,6 +176,30 @@ test.describe("複数枚(上限3枚)", () => {
 
     expect(submitted).toBe(false);
     expect(chooserOpened).toBe(false);
+    expect(await inputFileNames(page)).toEqual([]);
+  });
+
+  test("取り消しをダブルクリックしても、外れるのはその画像だけ", async ({ page }) => {
+    await open(page, "image_uploader_multiple");
+    await dropzone(page).drop({ files: [png("a.png"), png("b.png"), png("c.png")] });
+    await expectPreviewsLoaded(page, 3);
+
+    await page.getByRole("button", { name: "a.png を取り消す" }).dblclick();
+
+    await expectPreviewsLoaded(page, 2);
+    expect(await inputFileNames(page)).toEqual(["b.png", "c.png"]);
+  });
+
+  test("キーボードで取り消すと、次の取り消しボタンにフォーカスが移る", async ({ page }) => {
+    await open(page, "image_uploader_multiple");
+    await dropzone(page).drop({ files: [png("a.png"), png("b.png")] });
+
+    await page.getByRole("button", { name: "a.png を取り消す" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("button", { name: "b.png を取り消す" })).toBeFocused();
+
+    await page.keyboard.press("Enter");
+    await expect(dropzone(page)).toBeFocused();
     expect(await inputFileNames(page)).toEqual([]);
   });
 
