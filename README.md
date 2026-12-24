@@ -647,8 +647,11 @@ option は次のとおりです。proc を渡した場合は、`Area::PictureFie
 
 1. `resource_params` で、複数枚なら `<attribute>: []`、1 枚なら `<attribute>` と、`<attribute>_purge_ids: []` を受け取ります
 2. モデルに代入する値からは、この 2 つを除きます
-3. `<attribute>_purge_ids` の ID の画像を削除します
-4. 新しい画像は `attach` で追加します。複数枚の欄に代入すると、保存済みの画像が新しい画像に置き換わるためです
+3. 新しい画像は `attach` で追加します。複数枚の欄に代入すると、保存済みの画像が新しい画像に置き換わるためです
+4. `<attribute>_purge_ids` の画像の削除は、保存が成功した後に行います。`purge` はストレージのファイルをその場で
+   削除するため、トランザクションの中で行うと、保存が失敗してロールバックしてもファイルは戻りません
+
+複数枚(`has_many_attached`)の場合:
 
 ```ruby
 def update
@@ -660,11 +663,12 @@ def update
 
   ActiveRecord::Base.transaction do
     resource.assign_attributes(resource_params.except(:picture, :picture_purge_ids))
-    resource.picture.attachments.where(id: purge_ids).find_each(&:purge) if purge_ids.present?
     resource.picture.attach(uploads) if uploads.present?
     success = resource.save
     raise ActiveRecord::Rollback unless success
   end
+
+  resource.picture.attachments.where(id: purge_ids).find_each(&:purge) if success && purge_ids.present?
 
   # success に応じて redirect / render する
 end
@@ -674,8 +678,22 @@ def resource_params
 end
 ```
 
-yummy-guide/last-minute-japan の `app/controllers/admin/areas_controller.rb`(create・update・
-`resource_params`・`picture_params`・`purge_picture_attachments`)が同じ処理です。
+1 枚(`has_one_attached`)の場合は、`attachments` が無いため、`purge` を直接呼びます。新しい画像を選んだ場合は
+`attach` で置き換わるため、削除は新しい画像が無いときだけ行います(新しい画像を付けた後に `purge` すると、新しい画像が消えます)。
+
+```ruby
+upload = params.dig(:area, :thumbnail).presence
+purge_ids = Array(params.dig(:area, :thumbnail_purge_ids)).reject(&:blank?)
+
+# トランザクションの中で
+resource.thumbnail.attach(upload) if upload
+
+# 保存が成功した後に
+resource.thumbnail.purge if success && upload.nil? && purge_ids.present?
+```
+
+yummy-guide/last-minute-japan の `app/controllers/admin/establishments_controller.rb`(update)が、
+保存の成功後に削除する同じ処理です。
 
 コントローラを変えずに Administrate の既定の保存処理のまま使った場合は、次のようになります。
 
