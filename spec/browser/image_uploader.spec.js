@@ -123,6 +123,61 @@ test.describe("複数枚(上限3枚)", () => {
     await expect(message(page)).toHaveText("選択できない形式のファイルです");
   });
 
+  test("取り消すと、その画像だけが外れ、送信されない", async ({ page }) => {
+    await open(page, "image_uploader_multiple");
+    await dropzone(page).drop({ files: [png("a.png"), png("b.png"), png("c.png")] });
+
+    await page.getByRole("button", { name: "b.png を取り消す" }).click();
+
+    await expectPreviewsLoaded(page, 2);
+    expect(await inputFileNames(page)).toEqual(["a.png", "c.png"]);
+
+    let parts;
+    await page.route("http://fixture.test/submit", (route) => {
+      parts = multipartParts(route.request());
+      route.fulfill({ body: "ok" });
+    });
+    await page.getByRole("button", { name: "Submit" }).click();
+    await expect.poll(() => parts).toBeDefined();
+
+    const files = parts.filter((part) => part.name === "area[pictures][]" && part.filename);
+    expect(files.map((part) => part.filename)).toEqual(["a.png", "c.png"]);
+  });
+
+  test("上限まで選んだ後に取り消すと、もう1枚追加できる", async ({ page }) => {
+    await open(page, "image_uploader_multiple");
+    await dropzone(page).drop({ files: [png("a.png"), png("b.png"), png("c.png"), png("d.png")] });
+    await expect(message(page)).toHaveText("画像は最大3枚までです");
+
+    await page.getByRole("button", { name: "a.png を取り消す" }).click();
+    await expect(message(page)).toHaveText("");
+    await dropzone(page).drop({ files: [png("d.png")] });
+
+    expect(await inputFileNames(page)).toEqual(["b.png", "c.png", "d.png"]);
+  });
+
+  test("取り消しボタンを押しても、送信も選択ダイアログの表示もしない", async ({ page }) => {
+    await open(page, "image_uploader_multiple");
+    await dropzone(page).drop({ files: [png("a.png")] });
+
+    let submitted = false;
+    let chooserOpened = false;
+    await page.route("http://fixture.test/submit", (route) => {
+      submitted = true;
+      route.fulfill({ body: "ok" });
+    });
+    page.on("filechooser", () => {
+      chooserOpened = true;
+    });
+
+    await page.getByRole("button", { name: "a.png を取り消す" }).click();
+    await page.waitForTimeout(300);
+
+    expect(submitted).toBe(false);
+    expect(chooserOpened).toBe(false);
+    expect(await inputFileNames(page)).toEqual([]);
+  });
+
   test("Space キーで選択ダイアログが開く", async ({ page }) => {
     await open(page, "image_uploader_multiple");
 
@@ -237,6 +292,18 @@ test.describe("1枚", () => {
     await expectPreviewsLoaded(page, 1);
     expect(await inputFileNames(page)).toEqual(["a.png"]);
     await expect(message(page)).toHaveText("画像は最大1枚までです");
+  });
+
+  test("選んだ画像を取り消すと、別の画像を選び直せる", async ({ page }) => {
+    await open(page, "image_uploader_single");
+
+    await dropzone(page).drop({ files: [png("a.png")] });
+    await page.getByRole("button", { name: "a.png を取り消す" }).click();
+    await chooseFiles(page, [png("b.png")]);
+
+    await expectPreviewsLoaded(page, 1);
+    expect(await inputFileNames(page)).toEqual(["b.png"]);
+    await expect(message(page)).toHaveText("");
   });
 
   test("保存済みの画像がある場合は、削除にチェックするまで選べない", async ({ page }) => {

@@ -6,6 +6,7 @@
 // - 保存済みの画像(削除にチェックしたものを除く)と新しく選んだ画像の合計を data-max-uploads 以下に制限する
 // - input の accept に合わないファイルは受け付けない(ダイアログだけでなくドロップでも判定する)
 // - 選択したファイルをプレビューする
+// - プレビューの取り消しボタンで、選択したファイルを1件ずつ外す
 //
 // フェーズ2(クロップ、1.5MB を超える画像の圧縮)は未実装。追加する場合は addFiles で
 // 受け付けた File を差し替える。各サービスの既存の圧縮処理(picture_previews.js)は
@@ -80,7 +81,7 @@
     });
     container.innerHTML = "";
 
-    Array.prototype.forEach.call(selectedFiles(uploader).files, function(file) {
+    Array.prototype.forEach.call(selectedFiles(uploader).files, function(file, index) {
       var item = document.createElement("div");
       item.className = "yummy-guide-administrate-image-uploader__item";
       item.setAttribute("data-role", "image-uploader-preview");
@@ -90,7 +91,16 @@
       image.alt = file.name;
       image.src = URL.createObjectURL(file);
 
+      var remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "yummy-guide-administrate-image-uploader__remove";
+      remove.setAttribute("data-role", "image-uploader-remove");
+      remove.setAttribute("data-index", String(index));
+      remove.setAttribute("aria-label", file.name + " を取り消す");
+      remove.textContent = "取り消し";
+
       item.appendChild(image);
+      item.appendChild(remove);
       container.appendChild(item);
     });
   }
@@ -124,12 +134,30 @@
     syncInput(uploader);
   }
 
+  function removeFile(uploader, index) {
+    var rest = new DataTransfer();
+    Array.prototype.forEach.call(selectedFiles(uploader).files, function(file, i) {
+      if (i !== index) rest.items.add(file);
+    });
+
+    uploader.imageUploaderFiles = rest;
+    setMessage(uploader, "");
+    syncInput(uploader);
+  }
+
   function openFileDialog(uploader) {
     var input = findInput(uploader);
     if (input) input.click();
   }
 
   document.addEventListener("click", function(event) {
+    var remove = event.target.closest("[data-role='image-uploader-remove']");
+    if (remove) {
+      var removeUploader = findUploader(remove);
+      if (removeUploader) removeFile(removeUploader, parseInt(remove.getAttribute("data-index"), 10));
+      return;
+    }
+
     var dropzone = event.target.closest("[data-role='image-uploader-dropzone']");
     if (!dropzone) return;
     // input.click() で発生した click が dropzone に伝わった場合は、再度開かない

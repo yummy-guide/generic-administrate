@@ -33,6 +33,22 @@
   align-items: center;
 }
 
+.yummy-guide-administrate-image-uploader__remove {
+  justify-self: start;
+  padding: 2px 10px;
+  border: 1px solid #c4c9cc;
+  border-radius: 4px;
+  background: #fff;
+  color: #55595c;
+  cursor: pointer;
+
+  &:hover,
+  &:focus-visible {
+    border-color: #1976d2;
+    color: #1976d2;
+  }
+}
+
 .yummy-guide-administrate-image-uploader__dropzone {
   display: grid;
   gap: 4px;
