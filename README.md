@@ -648,8 +648,11 @@ option は次のとおりです。proc を渡した場合は、`Area::PictureFie
 1. `resource_params` で、複数枚なら `<attribute>: []`、1 枚なら `<attribute>` と、`<attribute>_purge_ids: []` を受け取ります
 2. モデルに代入する値からは、この 2 つを除きます
 3. 新しい画像は `attach` で追加します。複数枚の欄に代入すると、保存済みの画像が新しい画像に置き換わるためです
-4. `<attribute>_purge_ids` の画像の削除は、保存が成功した後に行います。`purge` はストレージのファイルをその場で
-   削除するため、トランザクションの中で行うと、保存が失敗してロールバックしてもファイルは戻りません
+4. 削除にチェックした画像は、トランザクションの中で、`attach` の前に添付(attachment)を削除します
+   - 保存時の枚数の検証で、削除する画像が数に入らないようにするためです
+   - 画像ファイルは、保存が確定(コミット)した後にジョブ(`purge_later`)で削除されます。保存が失敗してロールバックした場合は、添付もファイルも残ります
+   - ファイルの削除には、`has_many_attached` / `has_one_attached` の既定の `dependent: :purge_later` と、ジョブを処理するワーカーが必要です
+   - `purge` はファイルをその場で削除するため、トランザクションの中では使いません
 
 複数枚(`has_many_attached`)の場合:
 
@@ -663,12 +666,16 @@ def update
 
   ActiveRecord::Base.transaction do
     resource.assign_attributes(resource_params.except(:picture, :picture_purge_ids))
+    if purge_ids.present?
+      resource.picture.attachments.where(id: purge_ids).destroy_all
+      # 読み込み済みの関連に削除した画像が残っていると、attach で元に戻るため読み直す
+      resource.picture_attachments.reset
+      resource.picture_blobs.reset
+    end
     resource.picture.attach(uploads) if uploads.present?
     success = resource.save
     raise ActiveRecord::Rollback unless success
   end
-
-  resource.picture.attachments.where(id: purge_ids).find_each(&:purge) if success && purge_ids.present?
 
   # success に応じて redirect / render する
 end
@@ -678,8 +685,9 @@ def resource_params
 end
 ```
 
-1 枚(`has_one_attached`)の場合は、`attachments` が無いため、`purge` を直接呼びます。新しい画像を選んだ場合は
-`attach` で置き換わるため、削除は新しい画像が無いときだけ行います(新しい画像を付けた後に `purge` すると、新しい画像が消えます)。
+1 枚(`has_one_attached`)の場合は、新しい画像を選ぶと `attach` で置き換わるため、削除は新しい画像が無いときだけ、
+保存が成功した後に `purge` で行います。チェックした ID が今の画像と一致する場合だけ削除します(画面を開いた後に、
+ほかの人が画像を差し替えていた場合に、その画像を消さないためです)。
 
 ```ruby
 upload = params.dig(:area, :thumbnail).presence
@@ -689,11 +697,12 @@ purge_ids = Array(params.dig(:area, :thumbnail_purge_ids)).reject(&:blank?)
 resource.thumbnail.attach(upload) if upload
 
 # 保存が成功した後に
-resource.thumbnail.purge if success && upload.nil? && purge_ids.present?
+if success && upload.nil? && purge_ids.include?(resource.thumbnail.attachment&.id.to_s)
+  resource.thumbnail.purge
+end
 ```
 
-yummy-guide/last-minute-japan の `app/controllers/admin/establishments_controller.rb`(update)が、
-保存の成功後に削除する同じ処理です。
+上の 2 つの例は、Rails 7.0.7 と 7.1.2 で動作を確認しています。
 
 コントローラを変えずに Administrate の既定の保存処理のまま使った場合は、次のようになります。
 
