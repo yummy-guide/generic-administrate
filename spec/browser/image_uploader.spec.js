@@ -45,8 +45,8 @@ async function watchSubmitBelow(page) {
     button.style.height = "200px";
     window.submitCount = 0;
     window.submitButtonClicks = [];
-    // ダブルクリックの2回目が送信ボタンに当たったかを確かめるため、ボタンに当たったクリックの回数(event.detail)を記録する。
-    // 取り消し直後のクリックは document で止めるため、その前に動く window で記録する
+    // ダブルクリックの2回目が送信ボタンに当たったかを確かめるため、ボタンに当たったクリックが、続けて押したクリックの何回目か(event.detail)を記録する。
+    // 取り消しに続くダブルクリックの2回目以降は document の capture で止めるため、その前に動く window の capture で記録する
     window.addEventListener("click", function(event) {
       if (button.contains(event.target)) window.submitButtonClicks.push(event.detail);
     }, true);
