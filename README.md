@@ -723,7 +723,7 @@ end
 
 上の 2 つの例と同じ処理を、テスト用 DB で rails runner により動かして確認しています。確認したのは、Rails 7.1.2 では複数枚と 1 枚(どちらも関連の選択あり)、Rails 7.0.7 では 1 枚(関連の選択あり)と複数枚(関連の選択なし)です。確認したのは、保存と削除の結果(DB の状態)と、保存に失敗したときに表示し直す画像の一覧・関連の選択・入力した値・エラーです。rails runner では、`requested_resource`・`find_resource`・`authorize_resource`・`resource_params` の代わりに、モデルの `find` と入力値を直接使っています。コントローラのコードそのもの(redirect_to・render を含む)と、ブラウザでの画面表示は確認していません。
 
-注意: 上の例のトランザクションは、`requires_new: true` を付けていません。保存処理(`update`)の全体を、サービス側でさらに外側のトランザクションで包んでいる場合(`around_action` 等)、例の中の `raise ActiveRecord::Rollback` は外側のトランザクションに吸収され、ロールバックされません。この場合、保存に失敗しても、削除にチェックした画像の添付の削除と、関連の選択(`<関連>_ids`)の変更が DB に残ります。外側から包む場合は、例のトランザクションに `requires_new: true` を付けてください(Administrate の既定の `update` にも同じ制限があります)。
+注意: 上の例のトランザクション(複数枚の例の保存と、保存に失敗したときの読み直しの 2 つ)は、`requires_new: true` を付けていません。保存処理(`update`)の全体を、サービス側でさらに外側のトランザクションで包んでいる場合(`around_action` 等)、例の中の `raise ActiveRecord::Rollback` は外側のトランザクションに吸収され、ロールバックされません。この場合、保存に失敗しても、関連の選択(`<関連>_ids`)の変更が DB に残ります。複数枚の例では、削除にチェックした画像の添付の削除も残り、外側のトランザクションのコミット後に、画像ファイルもジョブ(`purge_later`)で削除されます。外側から包む場合は、両方のトランザクションに `requires_new: true` を付けてください。関連の変更が残る点は、Administrate の既定の `update` でも同じです。この注意は Rails のソース(activerecord の transactions.rb の Nested transactions の説明と、activestorage の attachment.rb の `after_destroy_commit :purge_dependent_blob_later`)に基づくもので、外側から包んだ状態での動作は確認していません。
 
 コントローラを変えずに Administrate の既定の保存処理のまま使った場合は、次のようになります。
 
