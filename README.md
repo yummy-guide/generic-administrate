@@ -653,6 +653,9 @@ option は次のとおりです。proc を渡した場合は、`Area::PictureFie
    - 画像ファイルは、保存が確定(コミット)した後にジョブ(`purge_later`)で削除されます。保存が失敗してロールバックした場合は、添付もファイルも残ります
    - ファイルの削除には、`has_many_attached` / `has_one_attached` の既定の `dependent: :purge_later` と、ジョブを処理するワーカーが必要です
    - `purge` はファイルをその場で削除するため、トランザクションの中では使いません
+5. 保存に失敗して編集画面を出し直すときは、レコードを DB から読み直し、入力した値とエラーを戻してから表示します
+   - そのまま表示すると、削除にチェックした画像が一覧から消え、保存されていない新しい画像が保存済みの画像として並びます(1 枚の欄では画像が表示されなくなります)
+   - 読み直すと、画像は DB の状態で表示されます。削除のチェックと新しい画像は、利用者が選び直します
 
 複数枚(`has_many_attached`)の場合:
 
@@ -677,7 +680,16 @@ def update
     raise ActiveRecord::Rollback unless success
   end
 
-  # success に応じて redirect / render する
+  if success
+    redirect_to(after_resource_updated_path(resource), notice: translate_with_resource("update.success"))
+  else
+    # 画像を DB の状態で表示するため、読み直してから入力した値とエラーを戻す
+    errors = resource.errors
+    resource = resource.class.find(resource.id)
+    resource.assign_attributes(resource_params.except(:picture, :picture_purge_ids))
+    resource.errors.merge!(errors)
+    render :edit, locals: { page: Administrate::Page::Form.new(dashboard, resource) }, status: :unprocessable_entity
+  end
 end
 
 def resource_params
@@ -700,9 +712,11 @@ resource.thumbnail.attach(upload) if upload
 if success && upload.nil? && purge_ids.include?(resource.thumbnail.attachment&.id.to_s)
   resource.thumbnail.purge
 end
+
+# 保存が失敗した場合は、複数枚の例と同じく、読み直してから render する
 ```
 
-上の 2 つの例は、Rails 7.0.7 と 7.1.2 で動作を確認しています。
+上の 2 つの例は、Rails 7.0.7 と 7.1.2 で、保存と削除の結果(DB の状態)と、保存に失敗したときに表示し直す画像の一覧を確認しています。ブラウザで画面を表示しての確認はしていません。
 
 コントローラを変えずに Administrate の既定の保存処理のまま使った場合は、次のようになります。
 
