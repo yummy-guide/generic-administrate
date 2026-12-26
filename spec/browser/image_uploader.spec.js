@@ -35,18 +35,19 @@ async function open(page, fixture) {
   await page.addScriptTag({ path: SCRIPT_PATH });
 }
 
-// 画像欄のすぐ下に、押された回数を数えるボタンを置く(フォームの送信ボタンの代わり)
-async function addButtonBelow(page) {
+// 画像欄のすぐ下にあるフォームの送信ボタンを大きくし、欄が縮んだときにカーソルの下に来るようにする。
+// フォームが送信された回数を window.submitCount で数える(ページは移動させない)
+async function watchSubmitBelow(page) {
   await page.evaluate(() => {
-    var button = document.createElement("button");
-    button.type = "button";
-    button.textContent = "下のボタン";
+    var button = document.querySelector("form button[type='submit']");
     button.style.display = "block";
     button.style.width = "100%";
     button.style.height = "200px";
-    window.belowClicks = 0;
-    button.addEventListener("click", function() { window.belowClicks += 1; });
-    document.querySelector("[data-behavior='image-uploader']").after(button);
+    window.submitCount = 0;
+    button.form.addEventListener("submit", function(event) {
+      event.preventDefault();
+      window.submitCount += 1;
+    });
   });
 }
 
@@ -240,26 +241,26 @@ test.describe("複数枚(上限3枚)", () => {
     await expect(page.getByRole("button", { name: "b.png を取り消す" })).not.toBeFocused();
   });
 
-  test("1枚だけの取り消しをダブルクリックしても、下のボタンは押されない", async ({ page }) => {
+  test("1枚だけの取り消しをダブルクリックしても、下の送信ボタンで送信されない", async ({ page }) => {
     await open(page, "image_uploader_multiple");
-    await addButtonBelow(page);
+    await watchSubmitBelow(page);
     await dropzone(page).drop({ files: [png("a.png")] });
 
     await page.getByRole("button", { name: "a.png を取り消す" }).dblclick();
 
     await expectPreviewsLoaded(page, 0);
-    expect(await page.evaluate(() => window.belowClicks)).toBe(0);
+    expect(await page.evaluate(() => window.submitCount)).toBe(0);
   });
 
-  test("取り消した後に、下のボタンをダブルクリックすると2回とも押される", async ({ page }) => {
+  test("取り消した後に、送信ボタンをダブルクリックすると2回とも送信される", async ({ page }) => {
     await open(page, "image_uploader_multiple");
-    await addButtonBelow(page);
+    await watchSubmitBelow(page);
     await dropzone(page).drop({ files: [png("a.png")] });
 
     await page.getByRole("button", { name: "a.png を取り消す" }).click();
-    await page.getByRole("button", { name: "下のボタン" }).dblclick();
+    await page.getByRole("button", { name: "Submit" }).dblclick();
 
-    expect(await page.evaluate(() => window.belowClicks)).toBe(2);
+    expect(await page.evaluate(() => window.submitCount)).toBe(2);
   });
 
   test("Space キーで選択ダイアログが開く", async ({ page }) => {
