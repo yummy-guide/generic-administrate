@@ -379,6 +379,17 @@ test.describe("1枚", () => {
     await expect(message(page)).toHaveText("画像は最大1枚までです");
   });
 
+  test("取り消しをダブルクリックしても、下の送信ボタンで送信されない", async ({ page }) => {
+    await open(page, "image_uploader_single");
+    await watchSubmitBelow(page);
+    await dropzone(page).drop({ files: [png("a.png")] });
+
+    await page.getByRole("button", { name: "a.png を取り消す" }).dblclick();
+
+    await expectPreviewsLoaded(page, 0);
+    expect(await page.evaluate(() => window.submitCount)).toBe(0);
+  });
+
   test("選んだ画像を取り消すと、別の画像を選び直せる", async ({ page }) => {
     await open(page, "image_uploader_single");
 
