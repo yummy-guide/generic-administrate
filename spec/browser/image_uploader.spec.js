@@ -44,6 +44,12 @@ async function watchSubmitBelow(page) {
     button.style.width = "100%";
     button.style.height = "200px";
     window.submitCount = 0;
+    window.submitButtonClicks = [];
+    // ダブルクリックの2回目が送信ボタンに当たったかを確かめるため、ボタンに当たったクリックの回数(event.detail)を記録する。
+    // 取り消し直後のクリックは document で止めるため、その前に動く window で記録する
+    window.addEventListener("click", function(event) {
+      if (button.contains(event.target)) window.submitButtonClicks.push(event.detail);
+    }, true);
     button.form.addEventListener("submit", function(event) {
       event.preventDefault();
       window.submitCount += 1;
@@ -250,6 +256,7 @@ test.describe("複数枚(上限3枚)", () => {
 
     await expectPreviewsLoaded(page, 0);
     expect(await page.evaluate(() => window.submitCount)).toBe(0);
+    expect(await page.evaluate(() => window.submitButtonClicks)).toEqual([2]);
   });
 
   test("取り消した後に、送信ボタンをダブルクリックすると2回とも送信される", async ({ page }) => {
@@ -388,6 +395,7 @@ test.describe("1枚", () => {
 
     await expectPreviewsLoaded(page, 0);
     expect(await page.evaluate(() => window.submitCount)).toBe(0);
+    expect(await page.evaluate(() => window.submitButtonClicks)).toEqual([2]);
   });
 
   test("選んだ画像を取り消すと、別の画像を選び直せる", async ({ page }) => {
