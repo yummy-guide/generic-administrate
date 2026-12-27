@@ -95,6 +95,26 @@ RSpec.describe YummyGuide::Administrate::ImageUploaderSaving do
       expect(transaction_options).to eq([{ requires_new: true }])
     end
 
+    it "削除のチェックだけで新しい画像が無いときは、添付を削除し、attach は呼ばない" do
+      resource = build_resource(klass, save_result: true)
+      setup_attachments(resource)
+
+      host.save(resource, attributes: {}, images: { picture: { uploads: nil, purge_ids: ["10"] } })
+
+      expect(calls).to eq(
+        [
+          :transaction_begin,
+          [:assign_attributes, {}],
+          [:where, { id: ["10"] }],
+          :destroy_all,
+          :reset_attachments,
+          :reset_blobs,
+          :save,
+          :transaction_commit
+        ]
+      )
+    end
+
     it "削除のチェックも新しい画像も無いときは、添付に触れない" do
       resource = build_resource(klass, save_result: true)
       setup_attachments(resource)
@@ -185,6 +205,15 @@ RSpec.describe YummyGuide::Administrate::ImageUploaderSaving do
       host.save(resource, attributes: {}, images: { thumbnail: { uploads: nil, purge_ids: ["21"] } })
 
       expect(calls).not_to include(:destroy)
+    end
+
+    it "今の画像が無いときは、削除のチェックがあっても何もせずに保存する" do
+      resource = build_resource(klass, save_result: true)
+      allow(resource).to receive(:thumbnail).and_return(double("attached one", attachment: nil))
+
+      host.save(resource, attributes: {}, images: { thumbnail: { uploads: nil, purge_ids: ["20"] } })
+
+      expect(calls).to eq([:transaction_begin, [:assign_attributes, {}], :save, :transaction_commit])
     end
 
     it "新しい画像を選んだときは、削除のチェックがあっても削除せず、attach で置き換える" do
