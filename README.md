@@ -643,87 +643,63 @@ option は次のとおりです。proc を渡した場合は、`Area::PictureFie
 #### コントローラでの保存と削除
 
 画像の保存と、削除にチェックした画像(`<attribute>_purge_ids`)の削除は、この field では
-行いません。各サービスのコントローラで、次のように処理してください。
-
-1. `resource_params` で、複数枚なら `<attribute>: []`、1 枚なら `<attribute>` と、`<attribute>_purge_ids: []` を受け取ります
-2. モデルに代入する値からは、この 2 つを除きます
-3. 新しい画像は `attach` で追加します。複数枚の欄に代入すると、保存済みの画像が新しい画像に置き換わるためです
-4. 削除にチェックした画像は、トランザクションの中で、`attach` の前に添付(attachment)を削除します
-   - 保存時の枚数の検証で、削除する画像が数に入らないようにするためです
-   - 画像ファイルは、保存が確定(コミット)した後にジョブ(`purge_later`)で削除されます。保存が失敗してロールバックした場合は、添付もファイルも残ります
-   - ファイルの削除には、`has_many_attached` / `has_one_attached` の既定の `dependent: :purge_later` と、ジョブを処理するワーカーが必要です
-   - `purge` はファイルをその場で削除するため、トランザクションの中では使いません
-5. 保存に失敗して編集画面を出し直すときは、レコードを DB から読み直し、入力した値とエラーを戻してから表示します
-   - そのまま表示すると、削除にチェックした画像が一覧から消え、保存されていない新しい画像が保存済みの画像として並びます(1 枚の欄では画像が表示されなくなります)
-   - 読み直すと、画像は DB の状態で表示されます。削除のチェックと新しい画像は、利用者が選び直します
-   - 入力した値は、トランザクションの中で戻してからロールバックします。複数を選ぶ関連(`<関連>_ids`)は、保存済みのレコードに代入した時点で DB に書き込まれるためです
-
-複数枚(`has_many_attached`)の場合:
+行いません。コントローラに `YummyGuide::Administrate::ImageUploaderSaving` を include し、
+`save_with_image_uploads` で保存してください。削除にチェックした画像は、ほかの入力を含めた保存が
+成功した場合だけ削除されます。保存に失敗した場合は、画像も入力前の状態のまま残ります。
 
 ```ruby
-def update
-  resource = requested_resource
-  authorize_resource(resource)
-  uploads = Array(params.dig(:area, :picture)).reject(&:blank?)
-  purge_ids = Array(params.dig(:area, :picture_purge_ids)).reject(&:blank?)
-  success = false
+class Admin::AreasController < Admin::ApplicationController
+  include YummyGuide::Administrate::ImageUploaderSaving
 
-  ActiveRecord::Base.transaction do
-    resource.assign_attributes(resource_params.except(:picture, :picture_purge_ids))
-    if purge_ids.present?
-      resource.picture.attachments.where(id: purge_ids).destroy_all
-      # 読み込み済みの関連に削除した画像が残っていると、attach で元に戻るため読み直す
-      resource.picture_attachments.reset
-      resource.picture_blobs.reset
+  def update
+    resource = requested_resource
+    authorize_resource(resource)
+
+    success, resource = save_with_image_uploads(
+      resource,
+      attributes: resource_params.except(:picture, :picture_purge_ids, :thumbnail, :thumbnail_purge_ids),
+      images: {
+        picture: { uploads: params.dig(:area, :picture), purge_ids: params.dig(:area, :picture_purge_ids) },
+        thumbnail: { uploads: params.dig(:area, :thumbnail), purge_ids: params.dig(:area, :thumbnail_purge_ids) },
+      },
+      reload: -> { find_resource(params[:id]) }
+    )
+
+    if success
+      redirect_to(after_resource_updated_path(resource), notice: translate_with_resource("update.success"))
+    else
+      render :edit, locals: { page: Administrate::Page::Form.new(dashboard, resource) }, status: :unprocessable_entity
     end
-    resource.picture.attach(uploads) if uploads.present?
-    success = resource.save
-    raise ActiveRecord::Rollback unless success
   end
-
-  if success
-    redirect_to(after_resource_updated_path(resource), notice: translate_with_resource("update.success"))
-  else
-    # 画像を DB の状態で表示するため、読み直してから入力した値とエラーを戻す。
-    # 関連(*_ids)は代入した時点で DB に書き込まれるため、トランザクションの中で戻してロールバックする
-    errors = resource.errors
-    ActiveRecord::Base.transaction do
-      resource = find_resource(params[:id])
-      resource.assign_attributes(resource_params.except(:picture, :picture_purge_ids))
-      raise ActiveRecord::Rollback
-    end
-    resource.errors.merge!(errors)
-    render :edit, locals: { page: Administrate::Page::Form.new(dashboard, resource) }, status: :unprocessable_entity
-  end
-end
-
-def resource_params
-  super.merge(params.require(:area).permit(picture: [], picture_purge_ids: []))
 end
 ```
 
-1 枚(`has_one_attached`)の場合は、新しい画像を選ぶと `attach` で置き換わるため、削除は新しい画像が無いときだけ、
-保存が成功した後に `purge` で行います。チェックした ID が今の画像と一致する場合だけ削除します(画面を開いた後に、
-ほかの人が画像を差し替えていた場合に、その画像を消さないためです)。
+- 引数
+  - `attributes`: モデルに代入する値です。画像の欄(`<attribute>`・`<attribute>_purge_ids`)は除いて渡します。複数枚の欄に画像の配列を代入すると、保存済みの画像が新しい画像に置き換わるためです
+  - `images`: 添付名ごとの、新しい画像(`uploads`)と削除にチェックした添付の ID(`purge_ids`)です。空の値は除いて扱います。この field は `permitted_attribute` を変えていないため(Administrate 0.20.1 の `lib/administrate/field/base.rb:31-33`)、`resource_params` では画像の配列と `purge_ids` の配列を受け取れません。例では `params` から直接渡しています
+  - `reload`: 保存に失敗したときに、レコードを DB から読み直す処理です。省略すると `resource.class.find(resource.id)` で読み直します
+- 戻り値は `[保存できたか, 表示に使うレコード]` です。画面の遷移(`redirect_to`・`render`)と権限の確認は、各サービスのコントローラで行います
+- 既に保存されているレコードの編集(`update`)で使います
 
-```ruby
-upload = params.dig(:area, :thumbnail).presence
-purge_ids = Array(params.dig(:area, :thumbnail_purge_ids)).reject(&:blank?)
+処理の内容は次のとおりです。
 
-# トランザクションの中で
-resource.thumbnail.attach(upload) if upload
+1. トランザクション(`requires_new: true`)の中で、`attributes` を代入します
+2. 複数枚(`has_many_attached`)の欄は、削除にチェックした添付を削除してから、新しい画像を `attach` で追加します
+   - 保存時の枚数の検証で、削除する画像が数に入らないよう、`attach` の前に削除します
+3. 1 枚(`has_one_attached`)の欄は、新しい画像を選んだ場合は `attach` で置き換えます。新しい画像が無く、チェックした ID が今の画像と一致する場合だけ、添付を削除します(画面を開いた後に、ほかの人が画像を差し替えていた場合に、その画像を消さないためです)
+4. レコードを保存します。失敗した場合は、トランザクションを取り消します
+5. 保存に失敗した場合は、レコードを読み直し、入力した値とエラーを戻してから返します
+   - そのまま表示すると、削除にチェックした画像が一覧から消え、保存されていない新しい画像が保存済みの画像として並ぶためです
+   - 画像は DB の状態で表示されます。削除のチェックと新しい画像は、利用者が選び直します
+   - 入力した値は、トランザクションの中で戻してから取り消します。複数を選ぶ関連(`<関連>_ids`)は、保存済みのレコードに代入した時点で DB に書き込まれるためです
 
-# 保存が成功した後に
-if success && upload.nil? && purge_ids.include?(resource.thumbnail.attachment&.id.to_s)
-  resource.thumbnail.purge
-end
+画像の削除について:
 
-# 保存が失敗した場合は、複数枚の例と同じく、読み直してから render する
-```
+- 添付は `destroy` で削除し、`purge` は使いません。画像ファイルは、保存が確定(コミット)した後にジョブ(`purge_later`)で削除されます。保存が失敗して取り消した場合は、添付もファイルも残ります
+- ファイルの削除には、`has_many_attached` / `has_one_attached` の既定の `dependent: :purge_later` と、ジョブを処理するワーカーが必要です
+- トランザクションに `requires_new: true` を付けているため、保存処理の全体をサービス側でさらに外側のトランザクションで包んでいる場合(`around_action` 等)も、保存に失敗したときはこの中の変更が取り消されます。この中の保存が成功しても、外側が取り消された場合は、添付もファイルも残ります。ファイルを削除するジョブは、外側が確定した後に登録されます(activerecord 7.1.2 の `connection_adapters/abstract/transaction.rb` の `rollback_records`・`commit_records`)
 
-上の 2 つの例と同じ処理を、テスト用 DB で rails runner により動かして確認しています。確認したのは、Rails 7.1.2 では複数枚と 1 枚(どちらも関連の選択あり)、Rails 7.0.7 では 1 枚(関連の選択あり)と複数枚(関連の選択なし)です。確認したのは、保存と削除の結果(DB の状態)と、保存に失敗したときに表示し直す画像の一覧・関連の選択・入力した値・エラーです。rails runner では、`requested_resource`・`find_resource`・`authorize_resource`・`resource_params` の代わりに、モデルの `find` と入力値を直接使っています。コントローラのコードそのもの(redirect_to・render を含む)と、ブラウザでの画面表示は確認していません。
-
-注意: 上の例のトランザクション(各例の保存と、保存に失敗したときの読み直し)は、`requires_new: true` を付けていません。保存処理(`update`)の全体を、サービス側でさらに外側のトランザクションで包んでいる場合(`around_action` 等)、例の中の `raise ActiveRecord::Rollback` は外側のトランザクションに吸収され、ロールバックされません。この場合、保存に失敗しても、関連の選択(`<関連>_ids`)の変更が DB に残ります。複数枚の例では、削除にチェックした画像の添付の削除も残り、外側のトランザクションのコミット後に、画像ファイルもジョブ(`purge_later`)で削除されます。また、1 枚の例の保存が成功した後の `purge` も外側のトランザクションの中で動くため、その後に外側がロールバックすると、添付は元に戻りますが、画像ファイルは削除されたままになります。外側から包む場合は、すべてのトランザクションに `requires_new: true` を付け、1 枚の例の `purge` は `resource.thumbnail.attachment.destroy` に変えてください(複数枚の例と同じく、コミットの後にジョブでファイルが削除されます)。外側から包んだ場合に関連の変更が残る点は、Administrate の既定の `update` でも同じです。この注意は、Rails と Administrate のソース(activerecord の transactions.rb の Nested transactions の説明と persistence.rb の `update` が呼ぶ、transactions.rb の `with_transaction_returning_status`、activestorage の attachment.rb の `after_destroy_commit :purge_dependent_blob_later`、administrate の application_controller.rb の `requested_resource.update(resource_params)`)に基づくもので、外側から包んだ状態での動作は確認していません。
+この処理は、テスト用の代わりのオブジェクトで、呼び出す順番と引数を確認しています(`spec/yummy_guide/administrate/image_uploader_saving_spec.rb`)。DB と Active Storage を使った確認は、この gem のテストでは行っていません。
 
 コントローラを変えずに Administrate の既定の保存処理のまま使った場合は、次のようになります。
 
