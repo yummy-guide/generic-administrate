@@ -674,13 +674,13 @@ end
 ```
 
 画像の欄が 2 つ以上ある場合は、`attributes` からそれぞれの欄を除き、`images` に欄を並べます。
-`:resource` には、各画面のパラメータの名前(例: `:area`)が入ります。
+`<param_key>` には、各画面のパラメータの名前(例: `:area`)が入ります。
 
 ```ruby
 attributes: resource_params.except(:picture, :picture_purge_ids, :thumbnail, :thumbnail_purge_ids),
 images: {
-  picture: { uploads: params.dig(:resource, :picture), purge_ids: params.dig(:resource, :picture_purge_ids) },
-  thumbnail: { uploads: params.dig(:resource, :thumbnail), purge_ids: params.dig(:resource, :thumbnail_purge_ids) },
+  picture: { uploads: params.dig(:<param_key>, :picture), purge_ids: params.dig(:<param_key>, :picture_purge_ids) },
+  thumbnail: { uploads: params.dig(:<param_key>, :thumbnail), purge_ids: params.dig(:<param_key>, :thumbnail_purge_ids) },
 },
 ```
 
