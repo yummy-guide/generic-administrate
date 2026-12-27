@@ -4,7 +4,7 @@
 // - 対象エリアへのドラッグ&ドロップでファイルを追加する
 // - 追加で選択・ドロップしても前の選択を残すため、選択済みのファイル一覧を DataTransfer で組み直して input に戻す
 // - 保存済みの画像(削除にチェックしたものを除く)と新しく選んだ画像の合計を data-max-uploads 以下に制限する
-//   (data-max-uploads が無い場合は制限しない)
+//   (data-max-uploads が無い場合は制限しない。1 枚の欄は、保存時に置き換わるため保存済みの画像を数えない)
 // - 新しく選んだ画像の枚数を data-max-new-uploads 以下に制限する(data-max-new-uploads が無い場合は制限しない)
 // - input の accept に合わないファイルは受け付けない(ダイアログだけでなくドロップでも判定する)
 // - 選択したファイルをプレビューする
@@ -49,7 +49,10 @@
     return limitAttribute(uploader, "data-max-new-uploads");
   }
 
+  // 1 枚の欄は、新しい画像を選ぶと保存済みの画像と置き換わるため、保存済みの画像を数えない
   function activeSavedCount(uploader) {
+    if (uploader.getAttribute("data-multiple") !== "true") return 0;
+
     var saved = uploader.querySelectorAll("[data-role='image-uploader-saved']");
     var purged = uploader.querySelectorAll("[data-role='image-uploader-purge']:checked");
 

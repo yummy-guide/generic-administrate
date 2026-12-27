@@ -453,14 +453,15 @@ test.describe("1枚", () => {
     await expect(message(page)).toHaveText("");
   });
 
-  test("保存済みの画像がある場合は、削除にチェックするまで選べない", async ({ page }) => {
+  test("保存済みの画像がある場合も、削除にチェックせずに1枚選べ、2枚目は受け付けない", async ({ page }) => {
     await open(page, "image_uploader_single_saved");
 
     await dropzone(page).drop({ files: [png("a.png")] });
-    expect(await inputFileNames(page)).toEqual([]);
+    expect(await inputFileNames(page)).toEqual(["a.png"]);
+    await expect(message(page)).toHaveText("");
 
-    await page.getByLabel("削除").check();
     await dropzone(page).drop({ files: [png("b.png")] });
-    expect(await inputFileNames(page)).toEqual(["b.png"]);
+    expect(await inputFileNames(page)).toEqual(["a.png"]);
+    await expect(message(page)).toHaveText("画像は最大1枚までです");
   });
 });
