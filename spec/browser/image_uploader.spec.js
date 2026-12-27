@@ -314,6 +314,49 @@ test.describe("複数枚(上限3枚)", () => {
   });
 });
 
+test.describe("複数枚(合計の上限なし・1回に3枚)、保存済み6枚", () => {
+  test("保存済みの画像の枚数に関わらず、1回に3枚まで選べる", async ({ page }) => {
+    await open(page, "image_uploader_new_limit_saved_many");
+
+    await dropzone(page).drop({ files: [png("a.png"), png("b.png"), png("c.png"), png("d.png")] });
+
+    expect(await inputFileNames(page)).toEqual(["a.png", "b.png", "c.png"]);
+    await expect(message(page)).toHaveText("1回に選べるのは3枚までです");
+  });
+
+  test("続けて選んだ画像も、1回に選べる枚数に数える", async ({ page }) => {
+    await open(page, "image_uploader_new_limit_saved_many");
+
+    await dropzone(page).drop({ files: [png("a.png"), png("b.png")] });
+    await dropzone(page).drop({ files: [png("c.png"), png("d.png")] });
+
+    expect(await inputFileNames(page)).toEqual(["a.png", "b.png", "c.png"]);
+    await expect(message(page)).toHaveText("1回に選べるのは3枚までです");
+  });
+
+  test("3枚選んだ後に取り消すと、もう1枚追加できる", async ({ page }) => {
+    await open(page, "image_uploader_new_limit_saved_many");
+    await dropzone(page).drop({ files: [png("a.png"), png("b.png"), png("c.png")] });
+
+    await page.getByRole("button", { name: "a.png を取り消す" }).click();
+    await dropzone(page).drop({ files: [png("d.png")] });
+
+    expect(await inputFileNames(page)).toEqual(["b.png", "c.png", "d.png"]);
+  });
+
+  test("3枚選んだ後でも、削除のチェックを外せる", async ({ page }) => {
+    await open(page, "image_uploader_new_limit_saved_many");
+
+    const purge = page.getByLabel("削除").first();
+    await purge.check();
+    await dropzone(page).drop({ files: [png("a.png"), png("b.png"), png("c.png")] });
+    await purge.uncheck();
+
+    await expect(purge).not.toBeChecked();
+    await expect(message(page)).toHaveText("");
+  });
+});
+
 test.describe("複数枚(上限3枚)、保存済み1枚", () => {
   test("保存済みの画像も上限に数える", async ({ page }) => {
     await open(page, "image_uploader_multiple_saved");

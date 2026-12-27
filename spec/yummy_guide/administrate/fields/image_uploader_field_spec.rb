@@ -33,6 +33,35 @@ RSpec.describe YummyGuide::Administrate::Fields::ImageUploaderField do
 
     it "is fixed to 1 when not multiple" do
       expect(build_field(max_uploads: 3).max_uploads).to eq(1)
+      expect(build_field(max_uploads: :unlimited).max_uploads).to eq(1)
+    end
+
+    it "is nil (unlimited) when max_uploads: :unlimited and multiple" do
+      expect(build_field(multiple: true, max_uploads: :unlimited).max_uploads).to be_nil
+    end
+  end
+
+  describe "#max_new_uploads" do
+    it "is nil (no limit) unless given" do
+      expect(build_field(multiple: true).max_new_uploads).to be_nil
+    end
+
+    it "uses the max_new_uploads option when multiple" do
+      expect(build_field(multiple: true, max_new_uploads: 3).max_new_uploads).to eq(3)
+      expect(build_field(multiple: true, max_new_uploads: ->(_resource) { 2 }).max_new_uploads).to eq(2)
+    end
+
+    it "is nil when not multiple" do
+      expect(build_field(max_new_uploads: 3).max_new_uploads).to be_nil
+    end
+  end
+
+  describe "#limit_label" do
+    it "shows only the limits that are set" do
+      expect(build_field(multiple: true).limit_label).to eq("(最大5枚)")
+      expect(build_field(multiple: true, max_uploads: :unlimited, max_new_uploads: 3).limit_label).to eq("(1回に最大3枚)")
+      expect(build_field(multiple: true, max_new_uploads: 3).limit_label).to eq("(最大5枚・1回に最大3枚)")
+      expect(build_field(multiple: true, max_uploads: :unlimited).limit_label).to be_nil
     end
   end
 

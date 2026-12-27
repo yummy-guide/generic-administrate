@@ -626,7 +626,8 @@ option は次のとおりです。proc を渡した場合は、`Area::PictureFie
 `resource` 等を渡して呼び出します。
 
 - `multiple`: `true` で複数枚にします。既定は 1 枚です
-- `max_uploads`: 複数枚の場合の上限枚数です。既定は 5 です。`multiple` が `true` でない場合は 1 に固定されます
+- `max_uploads`: 複数枚の場合の上限枚数です。既定は 5 です。`:unlimited` を渡すと上限なしになります。`multiple` が `true` でない場合は 1 に固定されます
+- `max_new_uploads`: 複数枚の場合に、1 回の保存で新しく選べる枚数です。保存済みの画像は数えません。既定は制限なしです
 - `accept`: input の `accept` 属性です。既定は `image/*` です
 - `input_name`: file input の name です。既定は複数枚なら `<param_key>[<attribute>][]`、1 枚なら `<param_key>[<attribute>]` です
 - `purge_input_name`: 削除チェックの name です。既定は `<param_key>[<attribute>_purge_ids][]` です
@@ -639,6 +640,18 @@ option は次のとおりです。proc を渡した場合は、`Area::PictureFie
 - 新しく画像を選んだ後に削除のチェックを外すと上限を超える場合は、チェックを戻してメッセージを表示します。
   新しく画像を選んでいない場合は戻しません(保存済みの画像がすでに上限を超えているレコードで、チェックを外せなくなるため)
 - 1 枚の場合も同じ数え方のため、保存済みの画像があるときは、削除にチェックしてから新しい画像を選びます
+
+`max_uploads: :unlimited` の場合は `data-max-uploads` 属性を出力せず、合計の枚数を判定しません。
+`max_new_uploads` を指定した場合は `data-max-new-uploads` 属性を出力し、「新しく選んだ画像 ≤ 指定した枚数」も判定します。
+
+```ruby
+# 合計の上限なし、1 回の保存で新しく選べるのは 3 枚まで
+photos: YummyGuide::Administrate::Fields::ImageUploaderField.with_options(
+  multiple: true, max_uploads: :unlimited, max_new_uploads: 3
+),
+```
+
+どちらの上限も、判定はブラウザの中だけで行います。
 
 #### コントローラでの保存と削除
 

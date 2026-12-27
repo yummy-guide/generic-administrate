@@ -8,6 +8,7 @@ module YummyGuide
       class ImageUploaderField < ::Administrate::Field::Base
         DEFAULT_MAX_UPLOADS = 5
         DEFAULT_ACCEPT = "image/*"
+        UNLIMITED = :unlimited
 
         def self.field_type
           "yummy_guide_administrate/image_uploader"
@@ -28,14 +29,35 @@ module YummyGuide
           resolve_option(:multiple) == true
         end
 
-        # multiple: false の場合は 1 枚に固定する
+        # multiple: false の場合は 1 枚に固定する。max_uploads: :unlimited の場合は nil(上限なし)を返す
         def max_uploads
           return 1 unless multiple?
 
           resolved = resolve_option(:max_uploads)
+          return nil if resolved == UNLIMITED
+
           resolved = DEFAULT_MAX_UPLOADS if resolved.blank?
 
           [resolved.to_i, 1].max
+        end
+
+        # 1 回の保存で新しく選べる枚数。保存済みの画像は数えない。指定が無い場合は nil(制限なし)を返す
+        def max_new_uploads
+          return unless multiple?
+
+          resolved = resolve_option(:max_new_uploads)
+          return if resolved.blank?
+
+          [resolved.to_i, 1].max
+        end
+
+        def limit_label
+          labels = []
+          labels << "最大#{max_uploads}枚" if max_uploads
+          labels << "1回に最大#{max_new_uploads}枚" if max_new_uploads
+          return if labels.empty?
+
+          "(#{labels.join('・')})"
         end
 
         def accept

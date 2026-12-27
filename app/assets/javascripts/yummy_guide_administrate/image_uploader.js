@@ -4,6 +4,8 @@
 // - 対象エリアへのドラッグ&ドロップでファイルを追加する
 // - 追加で選択・ドロップしても前の選択を残すため、選択済みのファイル一覧を DataTransfer で組み直して input に戻す
 // - 保存済みの画像(削除にチェックしたものを除く)と新しく選んだ画像の合計を data-max-uploads 以下に制限する
+//   (data-max-uploads が無い場合は制限しない)
+// - 新しく選んだ画像の枚数を data-max-new-uploads 以下に制限する(data-max-new-uploads が無い場合は制限しない)
 // - input の accept に合わないファイルは受け付けない(ダイアログだけでなくドロップでも判定する)
 // - 選択したファイルをプレビューする
 // - プレビューの取り消しボタンで、選択したファイルを1件ずつ外す
@@ -31,9 +33,20 @@
     return uploader.imageUploaderFiles;
   }
 
-  function maxUploads(uploader) {
-    var value = parseInt(uploader.getAttribute("data-max-uploads"), 10);
+  // 属性が無い場合は null(制限なし)を返す
+  function limitAttribute(uploader, name) {
+    if (!uploader.hasAttribute(name)) return null;
+
+    var value = parseInt(uploader.getAttribute(name), 10);
     return isNaN(value) || value < 1 ? 1 : value;
+  }
+
+  function maxUploads(uploader) {
+    return limitAttribute(uploader, "data-max-uploads");
+  }
+
+  function maxNewUploads(uploader) {
+    return limitAttribute(uploader, "data-max-new-uploads");
   }
 
   function activeSavedCount(uploader) {
@@ -43,8 +56,20 @@
     return saved.length - purged.length;
   }
 
+  // 合計の上限までの残りの枚数。上限が無い場合は Infinity
   function remainingSlots(uploader) {
-    return maxUploads(uploader) - activeSavedCount(uploader) - selectedFiles(uploader).files.length;
+    var max = maxUploads(uploader);
+    if (max === null) return Infinity;
+
+    return max - activeSavedCount(uploader) - selectedFiles(uploader).files.length;
+  }
+
+  // 1 回に選べる枚数までの残りの枚数。制限が無い場合は Infinity
+  function remainingNewSlots(uploader) {
+    var max = maxNewUploads(uploader);
+    if (max === null) return Infinity;
+
+    return max - selectedFiles(uploader).files.length;
   }
 
   // accept の書式(MIME 型・"image/*" のようなワイルドカード・".png" のような拡張子)と照合する
@@ -124,6 +149,11 @@
 
       if (remainingSlots(uploader) <= 0) {
         message = "画像は最大" + maxUploads(uploader) + "枚までです";
+        return;
+      }
+
+      if (remainingNewSlots(uploader) <= 0) {
+        message = "1回に選べるのは" + maxNewUploads(uploader) + "枚までです";
         return;
       }
 

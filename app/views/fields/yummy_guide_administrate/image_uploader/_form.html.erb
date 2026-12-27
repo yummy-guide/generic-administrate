@@ -7,7 +7,8 @@
   <%# data-picture-input は付けない。各サービスの既存の圧縮処理(picture_previews.js)と処理・動作が重ならないようにするためと、圧縮は issue #35 の受け入れ条件に含まれず、フェーズ2(クロップ・圧縮)で対応するため %>
   <div class="yummy-guide-administrate-image-uploader"
        data-behavior="image-uploader"
-       data-max-uploads="<%= field.max_uploads %>"
+       <% if field.max_uploads %>data-max-uploads="<%= field.max_uploads %>"<% end %>
+       <% if field.max_new_uploads %>data-max-new-uploads="<%= field.max_new_uploads %>"<% end %>
        data-multiple="<%= field.multiple? %>">
     <% if attachments.any? %>
       <div class="yummy-guide-administrate-image-uploader__saved">
@@ -36,7 +37,9 @@
          role="button"
          tabindex="0">
       <span>クリックまたはドラッグ&amp;ドロップで画像を選択</span>
-      <span class="yummy-guide-administrate-image-uploader__limit">(最大<%= field.max_uploads %>枚)</span>
+      <% if (limit_label = field.limit_label) %>
+        <span class="yummy-guide-administrate-image-uploader__limit"><%= limit_label %></span>
+      <% end %>
       <input type="file"
              name="<%= field.input_name %>"
              id="<%= field.input_id %>"

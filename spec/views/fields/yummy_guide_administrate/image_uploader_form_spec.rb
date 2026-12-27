@@ -22,6 +22,24 @@ RSpec.describe "fields/yummy_guide_administrate/image_uploader/_form" do
     expect(fragment.at_css("label")["for"]).to eq(input["id"])
   end
 
+  it "omits data-max-uploads and renders data-max-new-uploads when the total is unlimited" do
+    fragment = render_fragment(options: { multiple: true, max_uploads: :unlimited, max_new_uploads: 3 })
+    uploader = fragment.at_css("[data-behavior='image-uploader']")
+
+    expect(uploader.key?("data-max-uploads")).to be(false)
+    expect(uploader["data-max-new-uploads"]).to eq("3")
+    expect(fragment.at_css(".yummy-guide-administrate-image-uploader__limit").text).to eq("(1回に最大3枚)")
+  end
+
+  it "does not render the limit label when there is no limit" do
+    fragment = render_fragment(options: { multiple: true, max_uploads: :unlimited })
+    uploader = fragment.at_css("[data-behavior='image-uploader']")
+
+    expect(uploader.key?("data-max-uploads")).to be(false)
+    expect(uploader.key?("data-max-new-uploads")).to be(false)
+    expect(fragment.at_css(".yummy-guide-administrate-image-uploader__limit")).to be_nil
+  end
+
   it "renders a single file input when not multiple" do
     fragment = render_fragment
     input = fragment.at_css("input[type='file']")
