@@ -674,7 +674,7 @@ end
 ```
 
 画像の欄が 2 つ以上ある場合は、`attributes` からそれぞれの欄を除き、`images` に欄を並べます。
-`<param_key>` には、各画面のパラメータの名前(例: `:area`)が入ります。
+`<param_key>` には、各画面のパラメータの名前(例: `area`)が入ります。
 
 ```ruby
 attributes: resource_params.except(:picture, :picture_purge_ids, :thumbnail, :thumbnail_purge_ids),
