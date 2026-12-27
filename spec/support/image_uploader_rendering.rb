@@ -29,6 +29,7 @@ module ImageUploaderRendering
   module_function
 
   # data を渡した場合は saved_count を使わない。preview_url: false の場合は field の既定の URL 解決を使う
+  # ブロックを渡した場合は、描画後の form builder を渡す(builder の状態を確かめるため)
   def render_form(options: {}, saved_count: 0, data: nil, preview_url: true)
     view = ActionView::Base.with_empty_template_cache.new(
       ActionView::LookupContext.new([File.expand_path("../../app/views", __dir__)]),
@@ -50,9 +51,11 @@ module ImageUploaderRendering
     )
     form_builder = ActionView::Helpers::FormBuilder.new(:area, resource, view, {})
 
-    view.render(
+    html = view.render(
       partial: "fields/yummy_guide_administrate/image_uploader/form",
       locals: { f: form_builder, field: field }
     )
+    yield form_builder if block_given?
+    html
   end
 end

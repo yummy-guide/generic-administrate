@@ -1,3 +1,5 @@
+<%# ファイルの入力欄は f.file_field を使わずに書いているため、フォームがファイルを送る形式(multipart/form-data)になるよう、ここで指定する %>
+<% f.multipart = true %>
 <div class="field-unit__label">
   <%= f.label field.attribute, for: field.input_id %>
 </div>

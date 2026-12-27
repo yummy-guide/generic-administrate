@@ -9,6 +9,13 @@ RSpec.describe "fields/yummy_guide_administrate/image_uploader/_form" do
     Nokogiri::HTML.fragment(ImageUploaderRendering.render_form(**args))
   end
 
+  it "sets the enclosing form to multipart so that the selected files are sent" do
+    multipart = nil
+    ImageUploaderRendering.render_form(options: { multiple: true }) { |form_builder| multipart = form_builder.multipart? }
+
+    expect(multipart).to be(true)
+  end
+
   it "renders a multiple file input with the max uploads attribute" do
     fragment = render_fragment(options: { multiple: true, max_uploads: 3 })
     uploader = fragment.at_css("[data-behavior='image-uploader']")
