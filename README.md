@@ -657,10 +657,9 @@ class Admin::AreasController < Admin::ApplicationController
 
     success, resource = save_with_image_uploads(
       resource,
-      attributes: resource_params.except(:picture, :picture_purge_ids, :thumbnail, :thumbnail_purge_ids),
+      attributes: resource_params.except(:picture, :picture_purge_ids),
       images: {
         picture: { uploads: params.dig(:area, :picture), purge_ids: params.dig(:area, :picture_purge_ids) },
-        thumbnail: { uploads: params.dig(:area, :thumbnail), purge_ids: params.dig(:area, :thumbnail_purge_ids) },
       },
       reload: -> { find_resource(params[:id]) }
     )
@@ -672,6 +671,17 @@ class Admin::AreasController < Admin::ApplicationController
     end
   end
 end
+```
+
+画像の欄が 2 つ以上ある場合は、`attributes` からそれぞれの欄を除き、`images` に欄を並べます。
+`:resource` には、各画面のパラメータの名前(例: `:area`)が入ります。
+
+```ruby
+attributes: resource_params.except(:picture, :picture_purge_ids, :thumbnail, :thumbnail_purge_ids),
+images: {
+  picture: { uploads: params.dig(:resource, :picture), purge_ids: params.dig(:resource, :picture_purge_ids) },
+  thumbnail: { uploads: params.dig(:resource, :thumbnail), purge_ids: params.dig(:resource, :thumbnail_purge_ids) },
+},
 ```
 
 - 引数
