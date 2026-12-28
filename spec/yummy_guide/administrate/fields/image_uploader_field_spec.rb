@@ -107,10 +107,16 @@ RSpec.describe YummyGuide::Administrate::Fields::ImageUploaderField do
     end
 
     it "wraps a has_one_attached value without reading the attachments of its blob" do
-      data = Struct.new(:attachment, :attached?).new(Object.new, true)
+      data = Struct.new(:attachment, :attached?).new(Struct.new(:persisted?).new(true), true)
       data.define_singleton_method(:attachments) { raise "attachments of the blob must not be read" }
 
       expect(build_field(data: data).attachments).to eq([data])
+    end
+
+    it "does not return a has_one_attached value whose attachment is not saved yet" do
+      data = Struct.new(:attachment, :attached?).new(Struct.new(:persisted?).new(false), true)
+
+      expect(build_field(data: data).attachments).to eq([])
     end
 
     it "returns an empty list for a has_one_attached value without an attachment" do

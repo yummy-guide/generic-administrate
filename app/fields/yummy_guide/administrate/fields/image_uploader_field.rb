@@ -17,9 +17,10 @@ module YummyGuide
         def attachments
           @attachments ||=
             # has_one_attached の値は、持っていないメソッドを添付・blob に渡すため、attachments にも応答する。
-            # attachments で判定すると blob の添付の一覧を DB から読むため、先に 1 枚の値かを判定する
+            # attachments で判定すると blob の添付の一覧を DB から読むため、先に 1 枚の値かを判定する。
+            # 選んだ画像は保存前でも添付として作られるため、保存に失敗して再表示したときに出さないよう、保存済みの添付だけを返す
             if data.respond_to?(:attachment)
-              data.attached? ? [data] : []
+              data.attached? && data.attachment.persisted? ? [data] : []
             elsif data.respond_to?(:attachments)
               data.attachments.to_a
             elsif data.respond_to?(:attached?) && data.attached?

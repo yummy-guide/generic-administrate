@@ -723,7 +723,7 @@ images: {
   - `reload`: 保存に失敗したときに、レコードを DB から読み直す処理です。省略すると `resource.class.find(resource.id)` で読み直します
 - 戻り値は `[保存できたか, 表示に使うレコード]` です。画面の遷移(`redirect_to`・`render`)と権限の確認は、各サービスのコントローラで行います
 - 既に保存されているレコードの編集(`update`)で使います
-- 新規作成(`create`)では使えません。保存に失敗したときに、レコードを読み直す処理が `ActiveRecord::RecordNotFound` になります。省略時の `resource.class.find(resource.id)` も、例の `reload: -> { find_resource(params[:id]) }` も、保存前のレコードには ID が無いためです
+- 新規作成(`create`)で使うと、保存に失敗したときに、レコードを読み直す処理が `ActiveRecord::RecordNotFound` になります。省略時の `resource.class.find(resource.id)` も、例の `reload: -> { find_resource(params[:id]) }` も、保存前のレコードには ID が無いためです
 
 処理の内容は次のとおりです。
 
