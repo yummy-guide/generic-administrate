@@ -16,7 +16,11 @@ module YummyGuide
 
         def attachments
           @attachments ||=
-            if data.respond_to?(:attachments)
+            # has_one_attached の値は、持っていないメソッドを添付・blob に渡すため、attachments にも応答する。
+            # attachments で判定すると blob の添付の一覧を DB から読むため、先に 1 枚の値かを判定する
+            if data.respond_to?(:attachment)
+              data.attached? ? [data] : []
+            elsif data.respond_to?(:attachments)
               data.attachments.to_a
             elsif data.respond_to?(:attached?) && data.attached?
               [data]
@@ -130,10 +134,20 @@ module YummyGuide
         end
 
         def default_attachment_url(attachment, view_context:)
-          return attachment.url if attachment.respond_to?(:url)
+          url = stored_file_url(attachment)
+          return url if url.present?
           return view_context.rails_blob_path(attachment, only_path: true) if attachment.respond_to?(:blob)
 
           nil
+        rescue StandardError
+          nil
+        end
+
+        # 保存先がディスクで ActiveStorage::Current.url_options が無い場合など、URL を作れないときは nil を返す
+        def stored_file_url(attachment)
+          return unless attachment.respond_to?(:url)
+
+          attachment.url
         rescue StandardError
           nil
         end

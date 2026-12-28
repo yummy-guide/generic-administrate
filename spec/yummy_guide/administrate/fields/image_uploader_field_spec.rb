@@ -106,9 +106,49 @@ RSpec.describe YummyGuide::Administrate::Fields::ImageUploaderField do
       expect(build_field(data: data).attachments).to eq([data])
     end
 
+    it "wraps a has_one_attached value without reading the attachments of its blob" do
+      data = Struct.new(:attachment, :attached?).new(Object.new, true)
+      data.define_singleton_method(:attachments) { raise "attachments of the blob must not be read" }
+
+      expect(build_field(data: data).attachments).to eq([data])
+    end
+
+    it "returns an empty list for a has_one_attached value without an attachment" do
+      data = Struct.new(:attachment, :attached?).new(nil, false)
+
+      expect(build_field(data: data).attachments).to eq([])
+    end
+
     it "returns an empty list when nothing is attached" do
       expect(build_field(data: Struct.new(:attached?).new(false)).attachments).to eq([])
       expect(build_field(data: nil).attachments).to eq([])
+    end
+  end
+
+  describe "#preview_url" do
+    let(:view_context) { double("view_context") }
+
+    it "uses the url of the attachment when it can be generated" do
+      attachment = Struct.new(:url, :blob).new("https://example.com/image.png", Object.new)
+
+      expect(view_context).not_to receive(:rails_blob_path)
+      expect(build_field.preview_url(attachment, view_context: view_context)).to eq("https://example.com/image.png")
+    end
+
+    it "falls back to rails_blob_path when the url cannot be generated" do
+      attachment = Struct.new(:blob).new(Object.new)
+      attachment.define_singleton_method(:url) { raise ArgumentError, "Cannot generate URL" }
+      allow(view_context).to receive(:rails_blob_path).with(attachment, only_path: true).and_return("/rails/active_storage/blobs/image.png")
+
+      expect(build_field.preview_url(attachment, view_context: view_context)).to eq("/rails/active_storage/blobs/image.png")
+    end
+
+    it "returns nil when neither the url nor rails_blob_path can be generated" do
+      attachment = Struct.new(:blob).new(Object.new)
+      attachment.define_singleton_method(:url) { raise ArgumentError, "Cannot generate URL" }
+      allow(view_context).to receive(:rails_blob_path).and_raise(ArgumentError)
+
+      expect(build_field.preview_url(attachment, view_context: view_context)).to be_nil
     end
   end
 end

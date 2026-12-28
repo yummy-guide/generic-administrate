@@ -631,7 +631,7 @@ option は次のとおりです。proc を渡した場合は、`Area::PictureFie
 - `accept`: input の `accept` 属性です。既定は `image/*` です
 - `input_name`: file input の name です。既定は複数枚なら `<param_key>[<attribute>][]`、1 枚なら `<param_key>[<attribute>]` です
 - `purge_input_name`: 削除チェックの name です。既定は `<param_key>[<attribute>_purge_ids][]` です
-- `attachment_url` / `preview_url`: 保存済みの画像の URL です
+- `attachment_url` / `preview_url`: 保存済みの画像の URL です。渡さない場合は、添付の `url` を使います。`url` で URL を作れない場合(保存先がディスクで、`ActiveStorage::Current.url_options` が設定されていない場合など)は、`rails_blob_path` を使います
 
 上限枚数は、描画された要素の `data-max-uploads` 属性を JavaScript が読んで判定します。
 数え方は「保存済みの画像(削除にチェックしたものを除く) + 新しく選んだ画像 ≤ 上限」です。
@@ -651,7 +651,27 @@ photos: YummyGuide::Administrate::Fields::ImageUploaderField.with_options(
 ),
 ```
 
-どちらの上限も、判定はブラウザの中だけで行います。
+どちらの上限も、`accept` によるファイルの種類の判定も、ブラウザの中だけで行います。この gem の保存処理(`ImageUploaderSaving`)では判定しません。
+
+#### 一覧の画面に置く場合
+
+一覧の画面(`COLLECTION_ATTRIBUTES`)では、詳細の画面と同じく保存済みの画像をすべて表示します。
+Administrate は欄の名前をそのまま `includes` に渡すため(Administrate 0.20.1 の `lib/administrate/base_dashboard.rb:134-140`)、
+この field の `eager_load?` は既定の `false` のままにしています。そのままでは、1 行ごとに添付と blob を読み込みます。
+
+dashboard に `YummyGuide::Administrate::ImageUploaderCollectionIncludes` を include すると、一覧に置いたこの field の欄の
+添付と blob を、Active Storage の関連の名前(複数枚は `<attribute>_attachments`、1 枚は `<attribute>_attachment`)でまとめて読み込みます。
+
+```ruby
+class PostDashboard < YummyGuide::Administrate::ApplicationDashboard
+  include YummyGuide::Administrate::ImageUploaderCollectionIncludes
+
+  COLLECTION_ATTRIBUTES = %i[id title photos].freeze
+end
+```
+
+- 画像は元の大きさのまま読み込みます。小さい画像を表示する場合は、`preview_url` で縮小した画像の URL を渡してください
+- `preview_url` の中で添付・blob 以外のデータ(variant 等)を読み込む場合、そのデータは 1 行ごとに読み込まれます
 
 #### コントローラでの保存と削除
 
@@ -703,6 +723,7 @@ images: {
   - `reload`: 保存に失敗したときに、レコードを DB から読み直す処理です。省略すると `resource.class.find(resource.id)` で読み直します
 - 戻り値は `[保存できたか, 表示に使うレコード]` です。画面の遷移(`redirect_to`・`render`)と権限の確認は、各サービスのコントローラで行います
 - 既に保存されているレコードの編集(`update`)で使います
+- 新規作成(`create`)では使えません。保存に失敗したときに、レコードを読み直す処理が `ActiveRecord::RecordNotFound` になります。省略時の `resource.class.find(resource.id)` も、例の `reload: -> { find_resource(params[:id]) }` も、保存前のレコードには ID が無いためです
 
 処理の内容は次のとおりです。
 
@@ -726,7 +747,7 @@ images: {
 
 コントローラを変えずに Administrate の既定の保存処理のまま使った場合は、次のようになります。
 
-- 複数枚: 画像の配列を受け取らないため、新しい画像は保存されません
+- 複数枚: 画像の配列を受け取らないため、新しい画像は保存されません。新規作成(`create`)の画面も同じで、エラーにはならず、画像の無いレコードが保存されます
 - 1 枚: 新しい画像を選ぶと置き換わりますが、削除のチェックは反映されません
 
 #### 各サービスの既存の画像処理との関係
